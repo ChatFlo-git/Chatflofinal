@@ -1,0 +1,103 @@
+# ChatFlo platform: setup guide
+
+What was built (all inside this Next.js app, deployed on Vercel):
+
+| Piece | Where |
+|---|---|
+| Webhook (verify + messages/statuses for **all** clients) | `src/app/api/whatsapp/webhook/route.ts`, `src/lib/server/webhook.ts` |
+| Cloud API client (send, templates, onboarding calls) | `src/lib/server/graph.ts` |
+| Multi-client DB (clients, numbers, contacts, messages, auto-replies) | `db/schema.sql` |
+| Token encryption (AES-256-GCM) | `src/lib/server/crypto.ts` |
+| Embedded Signup page "Connect WhatsApp" | `/connect` → `src/app/connect/` + `src/app/api/onboarding/embedded-signup/route.ts` |
+| Operator dashboard (clients, send, inbox, templates, auto-replies) | `/admin` |
+| Legal pages | `/privacy`, `/terms`, `/data-deletion` |
+
+**Rule for every secret below:** type it only into Vercel's Environment Variables screen (or the
+`/admin` form for tokens). Never into chat, email, GitHub or code.
+
+---
+
+## 1. Database (Neon Postgres via Vercel)
+
+1. Vercel dashboard → your **chatflo** project → **Storage** tab → **Create Database** → **Neon** (Serverless Postgres) → **Continue**.
+2. Region: the one closest to India (e.g. Singapore, or Mumbai if offered). Plan: Free is enough to start.
+3. Connect it to the project for **Production, Preview and Development**. Vercel adds `DATABASE_URL` automatically.
+4. Create the tables, from your computer (in the repo folder):
+   ```bash
+   npm install
+   npx vercel link          # once
+   npx vercel env pull .env.local
+   npm run db:migrate       # prints "Schema applied."
+   ```
+   Running it again is safe.
+
+## 2. Secrets in Vercel
+
+On your computer run `npm run gen:secrets`. It prints three random values.
+Vercel → Project → **Settings → Environment Variables** → add (environment: Production + Preview):
+
+| Name | Value |
+|---|---|
+| `TOKEN_ENCRYPTION_KEY` | from gen:secrets. **Also save it in your password manager**: if it's lost, every client must reconnect. |
+| `SESSION_SECRET` | from gen:secrets |
+| `WHATSAPP_VERIFY_TOKEN` | from gen:secrets |
+| `ADMIN_PASSWORD` | a long password you choose (12+ characters) |
+| `META_APP_ID` and `NEXT_PUBLIC_META_APP_ID` | App Dashboard → **App settings → Basic → App ID** (not secret) |
+| `META_APP_SECRET` | App Dashboard → **App settings → Basic → App secret → Show** (secret!) |
+| `META_GRAPH_VERSION` | `v26.0` |
+| `NEXT_PUBLIC_META_ES_CONFIG_ID` | from step 4 below |
+
+Redeploy after adding variables (Deployments → ⋯ → **Redeploy**).
+
+## 3. Webhook in the Meta App Dashboard
+
+1. developers.facebook.com → **My Apps** → ChatFlo app → left menu **WhatsApp → Configuration** (in the new dashboard: **Use cases → Connect with customers through WhatsApp → Customize → Configuration**).
+2. **Callback URL:** `https://chatflo.in/api/whatsapp/webhook`
+3. **Verify token:** the same value as `WHATSAPP_VERIFY_TOKEN` → **Verify and save**.
+4. **Webhook fields → Manage** → subscribe: `messages`, `message_template_status_update`, `phone_number_quality_update`, `account_update`.
+
+This one app-level webhook receives events for every client WABA that subscribes the app.
+The code does that subscription automatically during onboarding.
+
+## 4. Embedded Signup configuration (Facebook Login for Business)
+
+1. App Dashboard → **Facebook Login for Business** (add the product if missing) → **Settings**:
+   - **Login with the JavaScript SDK:** Yes
+   - **Allowed domains for the JavaScript SDK:** `https://chatflo.in`
+   - **Valid OAuth redirect URIs:** `https://chatflo.in/`
+2. **Facebook Login for Business → Configurations → Create configuration**:
+   - Name: `ChatFlo WhatsApp signup`
+   - Login variation: **WhatsApp Embedded Signup**
+   - Access token: **System-user access token**, expiry **Never**
+   - Assets: **WhatsApp accounts**
+   - Permissions: `whatsapp_business_management`, `whatsapp_business_messaging` (and `business_management` if offered)
+3. Copy the **Configuration ID** into `NEXT_PUBLIC_META_ES_CONFIG_ID` in Vercel, then redeploy.
+4. Test on `https://chatflo.in/connect`. Until App Review is approved, only people with a role on the app
+   (Admin, Developer, Tester) can complete it.
+
+Meta names and menus move often. If a label differs, look for the same idea nearby.
+
+## 5. Add ChatFlo's own number to the dashboard
+
+1. business.facebook.com → **Settings → Users → System users → Add**: name `chatflo-server`, role **Admin**.
+2. Select it → **Assign assets**: your **app** (Full control) and the **ChatFlo WABA** (Full control).
+3. **Generate new token**: choose the app, expiry **Never**, permissions `whatsapp_business_messaging`,
+   `whatsapp_business_management`, `business_management`. Copy it.
+4. Go to `https://chatflo.in/admin`, sign in, and in **Add an existing WhatsApp Business Account** enter
+   name `ChatFlo`, WABA ID `1359054982878499` and paste the token. It's stored encrypted and never shown again.
+   Leave "Register" unticked: your number is already connected.
+5. Send yourself a test message from the client page. Reply from your phone: the reply appears under **Conversations**.
+
+## 6. Housekeeping
+
+- `webhook_events` keeps raw payloads for debugging. Prune monthly:
+  `DELETE FROM webhook_events WHERE received_at < now() - interval '30 days';`
+- Message retention promised in the privacy policy is 12 months:
+  `DELETE FROM messages WHERE created_at < now() - interval '12 months';`
+- To serve functions from Mumbai, set Vercel → Settings → Functions → Region to `bom1` (optional).
+
+## Local development
+
+`cp .env.example .env.local`, fill it in, `npm run dev`. Signature checks are skipped only when
+`META_APP_SECRET` is unset **and** not in production. To receive real webhooks locally use a tunnel
+(e.g. `npx cloudflared tunnel --url http://localhost:3000`), or just test on a Vercel preview.

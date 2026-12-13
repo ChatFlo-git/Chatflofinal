@@ -12,13 +12,14 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms of Service"
-      updated="11 June 2026"
-      intro={`These terms govern your use of ${site.name}. By using the service you agree to them. This is a template and not legal advice — have it reviewed by a qualified lawyer before launch.`}
+      updated="13 December 2026"
+      intro={`These terms govern your use of ${site.name}. By using the service you agree to them.`}
       sections={[
         {
           heading: "1. The service",
           paragraphs: [
             `${site.name} provides software for managing bookings, reminders, payments and customer communication over the WhatsApp Cloud API, with a web dashboard.`,
+            `${site.name} is a Meta Tech Provider. You connect your own WhatsApp Business Account to ${site.name} through Meta's Embedded Signup. You keep ownership of your Meta business portfolio, WhatsApp Business Account, phone number and display name, and you authorise ${site.name} to send and receive messages and manage message templates on your behalf.`,
           ],
         },
         {
@@ -26,12 +27,14 @@ export default function TermsPage() {
           paragraphs: [
             "You are responsible for activity under your account and for keeping credentials secure.",
             "You agree to use the service lawfully, to obtain any necessary consents from your customers, and to comply with WhatsApp's and Meta's policies, including messaging and opt-in rules.",
+            "You must comply with the WhatsApp Business Terms of Service, the WhatsApp Business Messaging Policy and the WhatsApp Commerce Policy. You must not use the service for spam, unsolicited bulk messaging, or prohibited goods and services. Meta may limit or ban a number that breaks its policies, and we may suspend your account if you do.",
           ],
         },
         {
           heading: "3. Fees and billing",
           paragraphs: [
-            "Plans are billed monthly or annually as selected. WhatsApp conversation charges set by Meta may apply in addition to your plan. All fees are exclusive of applicable taxes unless stated.",
+            "Plans are billed monthly or annually as selected. All fees are exclusive of applicable taxes (including GST) unless stated.",
+            "WhatsApp message charges are set by Meta and billed by Meta directly to the payment method you add to your WhatsApp Business Account. They are separate from your plan fee.",
           ],
         },
         {
@@ -50,6 +53,7 @@ export default function TermsPage() {
           heading: "6. Termination",
           paragraphs: [
             "You may cancel at any time and retain access until the end of your billing period. We may suspend or terminate accounts that breach these terms.",
+            `You can disconnect ${site.name} from your WhatsApp Business Account at any time in Meta Business Settings. Your WhatsApp number and account stay yours. Data deletion is described at ${site.url}/data-deletion.`,
           ],
         },
         {

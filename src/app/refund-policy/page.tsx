@@ -13,7 +13,7 @@ export default function RefundPolicyPage() {
     <LegalPage
       title="Refund Policy"
       updated="11 June 2026"
-      intro={`This policy explains cancellations and refunds for ${site.name} subscriptions. This is a template and not legal advice — review it before launch.`}
+      intro={`This policy explains cancellations and refunds for ${site.name} subscriptions.`}
       sections={[
         {
           heading: "1. No lock-in",
