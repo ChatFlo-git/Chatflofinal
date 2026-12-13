@@ -48,7 +48,12 @@ export function AddClientForm() {
         token: f.get("token"),
         register: f.get("register") === "on",
       });
-      setMsg({ ok: true, text: `Connected "${r.name}" with ${r.numbers} number(s). Webhooks subscribed.` });
+      const warn = (r.warnings ?? []).join(" ");
+      setMsg(
+        warn
+          ? { ok: false, text: `Connected "${r.name}" with ${r.numbers} number(s), with a warning: ${warn}` }
+          : { ok: true, text: `Connected "${r.name}" with ${r.numbers} number(s). Webhooks subscribed.` },
+      );
       (e.target as HTMLFormElement).reset();
       router.refresh();
     } catch (err) {

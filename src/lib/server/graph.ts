@@ -79,11 +79,14 @@ export async function grantedTargets(token: string): Promise<{ wabaIds: string[]
   };
 }
 
-export function getWaba(wabaId: string, token: string) {
-  return call<{ id: string; name?: string; owner_business_info?: { id: string; name: string } }>("GET", wabaId, {
-    token,
-    query: { fields: "id,name,owner_business_info" },
-  });
+export async function getWaba(wabaId: string, token: string) {
+  type Waba = { id: string; name?: string; owner_business_info?: { id: string; name: string } };
+  try {
+    return await call<Waba>("GET", wabaId, { token, query: { fields: "id,name,owner_business_info" } });
+  } catch {
+    // Some accounts don't expose owner_business_info: fall back to the basics.
+    return call<Waba>("GET", wabaId, { token, query: { fields: "id,name" } });
+  }
 }
 
 /** Subscribe our app to this WABA's webhooks (messages, statuses, template updates). */
@@ -103,14 +106,19 @@ export interface PhoneNumberInfo {
 }
 
 export async function listPhoneNumbers(wabaId: string, token: string): Promise<PhoneNumberInfo[]> {
-  const data = await call<{ data: PhoneNumberInfo[] }>("GET", `${wabaId}/phone_numbers`, {
-    token,
-    query: {
-      fields:
-        "id,display_phone_number,verified_name,quality_rating,platform_type,code_verification_status,status,messaging_limit_tier",
-    },
-  });
-  return data.data;
+  const full =
+    "id,display_phone_number,verified_name,quality_rating,platform_type,code_verification_status,status,messaging_limit_tier";
+  try {
+    return (await call<{ data: PhoneNumberInfo[] }>("GET", `${wabaId}/phone_numbers`, { token, query: { fields: full } })).data;
+  } catch {
+    // Retry with the basic fields only, in case one of the extra fields isn't supported.
+    return (
+      await call<{ data: PhoneNumberInfo[] }>("GET", `${wabaId}/phone_numbers`, {
+        token,
+        query: { fields: "id,display_phone_number,verified_name,quality_rating" },
+      })
+    ).data;
+  }
 }
 
 /** Register a number for Cloud API use. `pin` becomes its two-step verification PIN. */
