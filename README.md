@@ -1,5 +1,9 @@
 # ChatFlo
 
+> **WhatsApp platform (Tech Provider):** the webhook, Cloud API sending, templates, multi-client database,
+> Embedded Signup (`/connect`) and operator dashboard (`/admin`) are documented in
+> [`docs/SETUP.md`](docs/SETUP.md). The Meta App Review package is in [`docs/APP_REVIEW.md`](docs/APP_REVIEW.md).
+
 Marketing website for **ChatFlo** — a WhatsApp-first SaaS for Indian clinics and small businesses. Built with Next.js (App Router) + Tailwind CSS, statically generated, mobile-first.
 
 ## Getting started

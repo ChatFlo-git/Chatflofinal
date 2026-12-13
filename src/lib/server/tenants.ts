@@ -1,0 +1,141 @@
+import crypto from "crypto";
+import { sql } from "./db";
+import { decrypt, encrypt } from "./crypto";
+import * as graph from "./graph";
+
+export interface Client {
+  id: number;
+  name: string;
+  status: string;
+  meta_business_id: string | null;
+  waba_id: string;
+  waba_name: string | null;
+  token_source: string;
+  created_at: Date;
+}
+
+export interface PhoneNumber {
+  id: number;
+  client_id: number;
+  phone_number_id: string;
+  display_phone_number: string | null;
+  verified_name: string | null;
+  quality_rating: string | null;
+  messaging_limit: string | null;
+  platform_type: string | null;
+}
+
+
+export async function listClients(): Promise<Client[]> {
+  return sql<Client[]>`SELECT id, name, status, meta_business_id, waba_id, waba_name, token_source, created_at FROM clients ORDER BY created_at DESC`;
+}
+
+export async function getClient(id: number): Promise<Client | null> {
+  const [c] = await sql<Client[]>`SELECT id, name, status, meta_business_id, waba_id, waba_name, token_source, created_at FROM clients WHERE id = ${id}`;
+  return c ?? null;
+}
+
+export async function getClientToken(clientId: number): Promise<string> {
+  const [row] = await sql<{ access_token_enc: string }[]>`SELECT access_token_enc FROM clients WHERE id = ${clientId}`;
+  if (!row) throw new Error("Client not found");
+  return decrypt(row.access_token_enc);
+}
+
+export async function listPhoneNumbers(clientId: number): Promise<PhoneNumber[]> {
+  return sql<PhoneNumber[]>`
+    SELECT id, client_id, phone_number_id, display_phone_number, verified_name, quality_rating, messaging_limit, platform_type
+    FROM phone_numbers WHERE client_id = ${clientId} ORDER BY id`;
+}
+
+/** Webhook routing: which client owns this phone_number_id? */
+export async function findByPhoneNumberId(phoneNumberId: string) {
+  const [row] = await sql<{ client_id: number; status: string; waba_id: string }[]>`
+    SELECT p.client_id, c.status, c.waba_id FROM phone_numbers p JOIN clients c ON c.id = p.client_id
+    WHERE p.phone_number_id = ${phoneNumberId}`;
+  return row ?? null;
+}
+
+/** Re-reads the WABA's numbers from Meta and stores them. */
+export async function syncPhoneNumbers(clientId: number, wabaId: string, token: string) {
+  const numbers = await graph.listPhoneNumbers(wabaId, token);
+  for (const n of numbers) {
+    await sql`
+      INSERT INTO phone_numbers (client_id, phone_number_id, display_phone_number, verified_name, quality_rating, messaging_limit, platform_type)
+      VALUES (${clientId}, ${n.id}, ${n.display_phone_number ?? null}, ${n.verified_name ?? null}, ${n.quality_rating ?? null},
+              ${n.messaging_limit_tier ?? null}, ${n.platform_type ?? null})
+      ON CONFLICT (phone_number_id) DO UPDATE SET
+        client_id = EXCLUDED.client_id,
+        display_phone_number = EXCLUDED.display_phone_number,
+        verified_name = EXCLUDED.verified_name,
+        quality_rating = EXCLUDED.quality_rating,
+        messaging_limit = EXCLUDED.messaging_limit,
+        platform_type = EXCLUDED.platform_type,
+        updated_at = now()`;
+  }
+  return numbers;
+}
+
+/** Registers a number on the Cloud API with a fresh random 6-digit PIN (stored encrypted). */
+export async function registerNumber(clientId: number, phoneNumberId: string, token: string) {
+  const pin = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
+  await graph.registerPhone(phoneNumberId, token, pin);
+  await sql`
+    UPDATE phone_numbers SET registration_pin_enc = ${encrypt(pin)}, platform_type = 'CLOUD_API', updated_at = now()
+    WHERE phone_number_id = ${phoneNumberId} AND client_id = ${clientId}`;
+}
+
+export interface ConnectInput {
+  token: string;
+  wabaId: string;
+  name?: string;
+  businessId?: string;
+  source: "embedded_signup" | "manual";
+  onboardedBy?: string;
+  /** Number chosen in Embedded Signup; registered if not yet on Cloud API. */
+  phoneNumberId?: string;
+  registerNumbers: boolean;
+}
+
+/**
+ * The shared onboarding routine used by Embedded Signup and by the admin
+ * "add existing account" form: store client + token, subscribe webhooks,
+ * sync and (optionally) register phone numbers.
+ */
+export async function connectWaba(input: ConnectInput) {
+  const waba = await graph.getWaba(input.wabaId, input.token).catch(() => null);
+  const name = input.name?.trim() || waba?.owner_business_info?.name || waba?.name || `WABA ${input.wabaId}`;
+  const businessId = input.businessId || waba?.owner_business_info?.id || null;
+
+  const [client] = await sql<{ id: number }[]>`
+    INSERT INTO clients (name, meta_business_id, waba_id, waba_name, access_token_enc, token_source, onboarded_by)
+    VALUES (${name}, ${businessId}, ${input.wabaId}, ${waba?.name ?? null}, ${encrypt(input.token)}, ${input.source}, ${input.onboardedBy ?? null})
+    ON CONFLICT (waba_id) DO UPDATE SET
+      access_token_enc = EXCLUDED.access_token_enc,
+      token_source = EXCLUDED.token_source,
+      meta_business_id = COALESCE(EXCLUDED.meta_business_id, clients.meta_business_id),
+      waba_name = COALESCE(EXCLUDED.waba_name, clients.waba_name),
+      status = 'active',
+      updated_at = now()
+    RETURNING id`;
+
+  await graph.subscribeApp(input.wabaId, input.token);
+  const numbers = await syncPhoneNumbers(client.id, input.wabaId, input.token);
+
+  const registered: string[] = [];
+  const registerErrors: { phoneNumberId: string; error: string }[] = [];
+  if (input.registerNumbers) {
+    const targets = numbers.filter(
+      (n) => n.platform_type !== "CLOUD_API" && (!input.phoneNumberId || n.id === input.phoneNumberId),
+    );
+    for (const n of targets) {
+      try {
+        await registerNumber(client.id, n.id, input.token);
+        registered.push(n.id);
+      } catch (e) {
+        registerErrors.push({ phoneNumberId: n.id, error: (e as Error).message });
+      }
+    }
+  }
+
+  return { clientId: client.id, name, numbers: numbers.length, registered, registerErrors };
+}
