@@ -1,4 +1,4 @@
-import { exchangeCodeForToken, grantedTargets } from "@/lib/server/graph";
+import { exchangeCodeForToken, grantedTargets, ownedWabaIds } from "@/lib/server/graph";
 import { connectWaba } from "@/lib/server/tenants";
 
 export const runtime = "nodejs";
@@ -27,29 +27,59 @@ export async function POST(request: Request) {
   }
 
   try {
-    // Trust only WABAs the token was actually granted. The browser-reported
-    // wabaId is used to pick among them, never on its own.
+    // Trust only accounts the token was actually granted. The browser-reported
+    // wabaId is only used to try that one first.
+    // Meta's newer account model gives each signup a "WhatsApp account" ID and a
+    // "Messaging account" ID (the old WABA ID). Only the Messaging account works
+    // with our calls, and either may appear here, so try each and keep the ones
+    // that work.
     const granted = await grantedTargets(token);
-    const wabaIds = b.wabaId && granted.wabaIds.includes(b.wabaId) ? [b.wabaId] : granted.wabaIds;
-    if (wabaIds.length === 0) {
-      return Response.json({ error: "No WhatsApp Business Account was shared. Please run the signup again." }, { status: 400 });
+    const preferred = b.wabaId && granted.wabaIds.includes(b.wabaId) ? [b.wabaId] : [];
+    const tried = new Set<string>();
+    const results: Awaited<ReturnType<typeof connectWaba>>[] = [];
+    const failures: string[] = [];
+    const businessId = b.businessId && granted.businessIds.includes(b.businessId) ? b.businessId : undefined;
+
+    const attempt = async (wabaId: string) => {
+      if (tried.has(wabaId)) return;
+      tried.add(wabaId);
+      try {
+        results.push(
+          await connectWaba({
+            token,
+            wabaId,
+            name: b.companyName?.slice(0, 120),
+            businessId,
+            source: "embedded_signup",
+            onboardedBy: granted.userId,
+            phoneNumberId: b.phoneNumberId,
+            registerNumbers: true,
+          }),
+        );
+      } catch (e) {
+        failures.push(`${wabaId}: ${(e as Error).message}`);
+      }
+    };
+
+    for (const id of [...preferred, ...granted.wabaIds]) await attempt(id);
+
+    // Fallback: ask the shared business portfolio(s) for their Messaging accounts.
+    if (results.length === 0) {
+      for (const biz of granted.businessIds) {
+        const owned = await ownedWabaIds(biz, token).catch(() => [] as string[]);
+        for (const id of owned) await attempt(id);
+      }
     }
 
-    const results = [];
-    for (const wabaId of wabaIds) {
-      results.push(
-        await connectWaba({
-          token,
-          wabaId,
-          name: b.companyName?.slice(0, 120),
-          businessId: b.businessId && granted.businessIds.includes(b.businessId) ? b.businessId : undefined,
-          source: "embedded_signup",
-          onboardedBy: granted.userId,
-          phoneNumberId: b.phoneNumberId,
-          registerNumbers: true,
-        }),
+    if (results.length === 0) {
+      console.error("[signup] no usable account", { granted, failures });
+      return Response.json(
+        { error: "No usable WhatsApp Business Account was shared. Please run the signup again, or contact us." },
+        { status: 400 },
       );
     }
+    if (failures.length) console.warn("[signup] skipped ids", failures);
+
     console.log("[signup] connected", results.map((r) => ({ clientId: r.clientId, registered: r.registered, errors: r.registerErrors })));
     return Response.json({
       ok: true,

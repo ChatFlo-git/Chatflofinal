@@ -89,6 +89,15 @@ export async function getWaba(wabaId: string, token: string) {
   }
 }
 
+/** Messaging account (WABA) IDs owned by a business portfolio. */
+export async function ownedWabaIds(businessId: string, token: string): Promise<string[]> {
+  const data = await call<{ data: { id: string }[] }>("GET", `${businessId}/owned_whatsapp_business_accounts`, {
+    token,
+    query: { fields: "id", limit: 50 },
+  });
+  return data.data.map((w) => w.id);
+}
+
 /** Subscribe our app to this WABA's webhooks (messages, statuses, template updates). */
 export function subscribeApp(wabaId: string, token: string) {
   return call<{ success: boolean }>("POST", `${wabaId}/subscribed_apps`, { token });
