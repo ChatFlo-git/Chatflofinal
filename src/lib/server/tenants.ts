@@ -102,7 +102,20 @@ export interface ConnectInput {
  * sync and (optionally) register phone numbers.
  */
 export async function connectWaba(input: ConnectInput) {
-  const waba = await graph.getWaba(input.wabaId, input.token).catch(() => null);
+  // Each Meta call is labelled so a failure says which step went wrong.
+  const step = async <T,>(label: string, fn: () => Promise<T>): Promise<T> => {
+    try {
+      return await fn();
+    } catch (e) {
+      throw new Error(`${label}: ${(e as Error).message}`);
+    }
+  };
+  const warnings: string[] = [];
+
+  const waba = await step(
+    `Reading WhatsApp Business Account ${input.wabaId} (check the WABA ID, and that the token's system user has this WhatsApp account assigned)`,
+    () => graph.getWaba(input.wabaId, input.token),
+  );
   const name = input.name?.trim() || waba?.owner_business_info?.name || waba?.name || `WABA ${input.wabaId}`;
   const businessId = input.businessId || waba?.owner_business_info?.id || null;
 
@@ -118,8 +131,14 @@ export async function connectWaba(input: ConnectInput) {
       updated_at = now()
     RETURNING id`;
 
-  await graph.subscribeApp(input.wabaId, input.token);
-  const numbers = await syncPhoneNumbers(client.id, input.wabaId, input.token);
+  try {
+    await graph.subscribeApp(input.wabaId, input.token);
+  } catch (e) {
+    // Not fatal: messages can still be sent; incoming webhooks need this fixed.
+    warnings.push(`Subscribing the app to this account's webhooks failed: ${(e as Error).message}`);
+    console.error("[connect] subscribed_apps failed", input.wabaId, e);
+  }
+  const numbers = await step("Listing phone numbers", () => syncPhoneNumbers(client.id, input.wabaId, input.token));
 
   const registered: string[] = [];
   const registerErrors: { phoneNumberId: string; error: string }[] = [];
@@ -137,5 +156,5 @@ export async function connectWaba(input: ConnectInput) {
     }
   }
 
-  return { clientId: client.id, name, numbers: numbers.length, registered, registerErrors };
+  return { clientId: client.id, name, numbers: numbers.length, registered, registerErrors, warnings };
 }
