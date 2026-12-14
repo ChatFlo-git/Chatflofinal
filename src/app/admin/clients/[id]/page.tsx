@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { requireAdminPage } from "@/lib/server/auth";
 import { getClient, listPhoneNumbers } from "@/lib/server/tenants";
 import { sql } from "@/lib/server/db";
-import { AutoRepliesPanel, SendForm, SyncButton, TemplatesPanel } from "../../ui";
+import { AutoRepliesPanel, PartnerButton, SendForm, SyncButton, TemplatesPanel } from "../../ui";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +35,25 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
         <Link href="/admin" className="text-sm text-brand-700 hover:underline">← All clients</Link>
         <h1 className="mt-2 text-3xl font-bold text-ink-900">{client.name}</h1>
         <p className="mt-1 font-mono text-xs text-ink-500">WABA {client.waba_id}{client.meta_business_id ? ` · Business ${client.meta_business_id}` : ""}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-ink-700">
+          <span className="font-semibold">Access token:</span>
+          {client.is_partner ? (
+            <span>ChatFlo partner account: its never-expiring System User token is used for clients.</span>
+          ) : client.uses_partner_token ? (
+            <span>ChatFlo&apos;s System User (never expires) ✓</span>
+          ) : (
+            <>
+              <span className={client.token_expires_at ? "text-red-700" : ""}>
+                Own token{client.token_expires_at ? `, expires ${client.token_expires_at.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}` : ""}
+              </span>
+              {client.token_source === "manual" ? (
+                <PartnerButton clientId={id} action="make_partner" label="Use as ChatFlo partner account" />
+              ) : (
+                <PartnerButton clientId={id} action="switch" label="Switch to ChatFlo System User" />
+              )}
+            </>
+          )}
+        </div>
       </div>
 
       <section>

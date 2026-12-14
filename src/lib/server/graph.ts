@@ -89,6 +89,29 @@ export async function getWaba(wabaId: string, token: string) {
   }
 }
 
+/** The user (or system user) a token belongs to. */
+export function getMe(token: string) {
+  return call<{ id: string; name?: string }>("GET", "me", { token, query: { fields: "id,name" } });
+}
+
+/** When a token expires (null = never), from debug_token. */
+export async function tokenExpiry(token: string): Promise<Date | null> {
+  const { id, secret } = appCredentials();
+  const data = await call<{ data: { expires_at?: number } }>("GET", "debug_token", {
+    query: { input_token: token, access_token: `${id}|${secret}` },
+  });
+  const t = data.data.expires_at;
+  return t ? new Date(t * 1000) : null;
+}
+
+/** Give a (system) user full control of a WABA. */
+export function assignUserToWaba(wabaId: string, token: string, userId: string) {
+  return call<{ success: boolean }>("POST", `${wabaId}/assigned_users`, {
+    token,
+    query: { user: userId, tasks: "['MANAGE']" },
+  });
+}
+
 /** Messaging account (WABA) IDs owned by a business portfolio. */
 export async function ownedWabaIds(businessId: string, token: string): Promise<string[]> {
   const data = await call<{ data: { id: string }[] }>("GET", `${businessId}/owned_whatsapp_business_accounts`, {
