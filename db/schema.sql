@@ -83,3 +83,9 @@ CREATE TABLE IF NOT EXISTS webhook_events (
   error       TEXT,
   received_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- v2 (partner token): ChatFlo's own never-expiring system user token is used for
+-- clients once that system user has been assigned to their WABA.
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS is_partner          BOOLEAN NOT NULL DEFAULT false; -- ChatFlo's own account: its token is the partner token
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS uses_partner_token  BOOLEAN NOT NULL DEFAULT false; -- send for this client with the partner token
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS token_expires_at    TIMESTAMPTZ;                    -- expiry of this client's own token (NULL = never/unknown)

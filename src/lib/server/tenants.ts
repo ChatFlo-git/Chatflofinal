@@ -11,6 +11,9 @@ export interface Client {
   waba_id: string;
   waba_name: string | null;
   token_source: string;
+  is_partner: boolean;
+  uses_partner_token: boolean;
+  token_expires_at: Date | null;
   created_at: Date;
 }
 
@@ -27,18 +30,77 @@ export interface PhoneNumber {
 
 
 export async function listClients(): Promise<Client[]> {
-  return sql<Client[]>`SELECT id, name, status, meta_business_id, waba_id, waba_name, token_source, created_at FROM clients ORDER BY created_at DESC`;
+  return sql<Client[]>`SELECT id, name, status, meta_business_id, waba_id, waba_name, token_source, is_partner, uses_partner_token, token_expires_at, created_at FROM clients ORDER BY created_at DESC`;
 }
 
 export async function getClient(id: number): Promise<Client | null> {
-  const [c] = await sql<Client[]>`SELECT id, name, status, meta_business_id, waba_id, waba_name, token_source, created_at FROM clients WHERE id = ${id}`;
+  const [c] = await sql<Client[]>`SELECT id, name, status, meta_business_id, waba_id, waba_name, token_source, is_partner, uses_partner_token, token_expires_at, created_at FROM clients WHERE id = ${id}`;
   return c ?? null;
 }
 
+/**
+ * The token to act for a client with: ChatFlo's never-expiring partner token
+ * once our system user has access to the client's WABA, else the client's own.
+ */
 export async function getClientToken(clientId: number): Promise<string> {
-  const [row] = await sql<{ access_token_enc: string }[]>`SELECT access_token_enc FROM clients WHERE id = ${clientId}`;
+  const [row] = await sql<{ access_token_enc: string; uses_partner_token: boolean }[]>`
+    SELECT access_token_enc, uses_partner_token FROM clients WHERE id = ${clientId}`;
   if (!row) throw new Error("Client not found");
+  if (row.uses_partner_token) {
+    const partner = await getPartnerToken();
+    if (partner) return partner;
+  }
   return decrypt(row.access_token_enc);
+}
+
+/** ChatFlo's own system user token (from the client marked as the partner account). */
+export async function getPartnerToken(): Promise<string | null> {
+  const [row] = await sql<{ access_token_enc: string }[]>`SELECT access_token_enc FROM clients WHERE is_partner LIMIT 1`;
+  return row ? decrypt(row.access_token_enc) : null;
+}
+
+/** Marks a manually connected client (ChatFlo's own) as the partner account. */
+export async function setPartnerAccount(clientId: number) {
+  const [c] = await sql<{ token_source: string }[]>`SELECT token_source FROM clients WHERE id = ${clientId}`;
+  if (!c) throw new Error("Client not found");
+  if (c.token_source !== "manual") throw new Error("Only an account added with a System User token can be the partner account.");
+  const token = decrypt(
+    (await sql<{ access_token_enc: string }[]>`SELECT access_token_enc FROM clients WHERE id = ${clientId}`)[0].access_token_enc,
+  );
+  if (await graph.tokenExpiry(token)) throw new Error("This token expires. Use a System User token set to never expire.");
+  await sql.begin(async (tx) => {
+    await tx`UPDATE clients SET is_partner = false WHERE is_partner`;
+    await tx`UPDATE clients SET is_partner = true WHERE id = ${clientId}`;
+  });
+}
+
+/**
+ * Gives ChatFlo's system user full control of a client's WABA, checks it works,
+ * then switches the client to the partner token. Safe to call repeatedly.
+ */
+export async function switchToPartnerToken(clientId: number) {
+  const [c] = await sql<{ waba_id: string; access_token_enc: string; is_partner: boolean }[]>`
+    SELECT waba_id, access_token_enc, is_partner FROM clients WHERE id = ${clientId}`;
+  if (!c) throw new Error("Client not found");
+  if (c.is_partner) return;
+  const partner = await getPartnerToken();
+  if (!partner) throw new Error("No partner account set. On ChatFlo's own client page, click “Use as ChatFlo partner account”.");
+
+  const me = await graph.getMe(partner);
+  const ownToken = decrypt(c.access_token_enc);
+  // The client's signup token can usually assign users; fall back to the partner token.
+  try {
+    await graph.assignUserToWaba(c.waba_id, ownToken, me.id);
+  } catch (first) {
+    try {
+      await graph.assignUserToWaba(c.waba_id, partner, me.id);
+    } catch {
+      throw new Error(`Could not give ChatFlo's system user access: ${(first as Error).message}`);
+    }
+  }
+  // Prove the partner token now works for this WABA before relying on it.
+  await graph.listPhoneNumbers(c.waba_id, partner);
+  await sql`UPDATE clients SET uses_partner_token = true, updated_at = now() WHERE id = ${clientId}`;
 }
 
 export async function listPhoneNumbers(clientId: number): Promise<PhoneNumber[]> {
@@ -138,6 +200,9 @@ export async function connectWaba(input: ConnectInput) {
     warnings.push(`Subscribing the app to this account's webhooks failed: ${(e as Error).message}`);
     console.error("[connect] subscribed_apps failed", input.wabaId, e);
   }
+  const expires = await graph.tokenExpiry(input.token).catch(() => null);
+  await sql`UPDATE clients SET token_expires_at = ${expires} WHERE id = ${client.id}`;
+
   const numbers = await step("Listing phone numbers", () => syncPhoneNumbers(client.id, input.wabaId, input.token));
 
   const registered: string[] = [];

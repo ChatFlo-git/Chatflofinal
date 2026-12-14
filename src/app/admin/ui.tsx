@@ -422,3 +422,32 @@ export function AutoRepliesPanel({ clientId, rules }: { clientId: number; rules:
     </div>
   );
 }
+
+export function PartnerButton({ clientId, action, label }: { clientId: number; action: "make_partner" | "switch"; label: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  return (
+    <span>
+      <button
+        className={btnGhost}
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setErr("");
+          try {
+            await api(`/api/admin/clients/${clientId}/partner`, "POST", { action });
+            router.refresh();
+          } catch (e) {
+            setErr((e as Error).message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {busy ? "Working…" : label}
+      </button>
+      {err && <span className="ml-2 text-xs text-red-700">{err}</span>}
+    </span>
+  );
+}

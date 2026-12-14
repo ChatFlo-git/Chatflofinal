@@ -88,6 +88,24 @@ Meta names and menus move often. If a label differs, look for the same idea near
    Leave "Register" unticked: your number is already connected.
 5. Send yourself a test message from the client page. Reply from your phone: the reply appears under **Conversations**.
 
+## 5b. Never-expiring client access (partner token)
+
+Embedded Signup tokens expire after 60 days. ChatFlo avoids this by giving its own
+System User (never-expiring token) access to each client's WhatsApp account right after
+signup, and using that token from then on.
+
+1. Database update (once): Neon → SQL Editor → run
+   ```sql
+   ALTER TABLE clients ADD COLUMN IF NOT EXISTS is_partner         BOOLEAN NOT NULL DEFAULT false;
+   ALTER TABLE clients ADD COLUMN IF NOT EXISTS uses_partner_token BOOLEAN NOT NULL DEFAULT false;
+   ALTER TABLE clients ADD COLUMN IF NOT EXISTS token_expires_at   TIMESTAMPTZ;
+   ```
+   (Already included in `db/schema.sql` for new databases.)
+2. `/admin` → **ChatFlo** client → **Access token** → **Use as ChatFlo partner account**.
+   Only an account added with a never-expiring System User token is accepted.
+3. Every new signup is switched automatically. For a client that still shows
+   "Own token, expires …" (in red), click **Switch to ChatFlo System User**.
+
 ## 6. Housekeeping
 
 - `webhook_events` keeps raw payloads for debugging. Prune monthly:

@@ -1,5 +1,5 @@
 import { exchangeCodeForToken, grantedTargets, ownedWabaIds } from "@/lib/server/graph";
-import { connectWaba } from "@/lib/server/tenants";
+import { connectWaba, switchToPartnerToken } from "@/lib/server/tenants";
 
 export const runtime = "nodejs";
 
@@ -79,6 +79,17 @@ export async function POST(request: Request) {
       );
     }
     if (failures.length) console.warn("[signup] skipped ids", failures);
+
+    // Signup tokens expire after 60 days: move each client onto ChatFlo's
+    // never-expiring system user. If this fails, the client still works on its
+    // own token and the dashboard shows a "Switch" button to retry.
+    for (const r of results) {
+      try {
+        await switchToPartnerToken(r.clientId);
+      } catch (e) {
+        console.error("[signup] partner token switch failed", r.clientId, (e as Error).message);
+      }
+    }
 
     console.log("[signup] connected", results.map((r) => ({ clientId: r.clientId, registered: r.registered, errors: r.registerErrors })));
     return Response.json({
