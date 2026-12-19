@@ -93,7 +93,7 @@ export function ConnectWhatsApp({ appId, configId, graphVersion }: { appId: stri
       const res = await fetch("/api/onboarding/embedded-signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, companyName, ...session.current }),
+        body: JSON.stringify({ code, companyName, pageUrl: window.location.origin + window.location.pathname, ...session.current }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");

@@ -55,13 +55,30 @@ function appCredentials() {
 
 // ---------- Embedded Signup / onboarding ----------
 
-/** Exchange the Embedded Signup `code` (valid ~30s) for a business integration token. */
-export async function exchangeCodeForToken(code: string): Promise<string> {
+/**
+ * Exchange the Embedded Signup `code` (valid ~30s) for a business integration token.
+ * Some apps' login popups bind the code to a redirect URI (error 100 / subcode
+ * 36008 "redirect_uri is identical…"): then retry with each candidate URI.
+ * A failed validation does not use up the code.
+ */
+export async function exchangeCodeForToken(code: string, redirectCandidates: string[] = []): Promise<string> {
   const { id, secret } = appCredentials();
-  const data = await call<{ access_token: string }>("GET", "oauth/access_token", {
-    query: { client_id: id, client_secret: secret, code },
-  });
-  return data.access_token;
+  const attempts: (string | undefined)[] = [undefined, ...redirectCandidates];
+  let lastError: unknown;
+  for (const redirect_uri of attempts) {
+    try {
+      const data = await call<{ access_token: string }>("GET", "oauth/access_token", {
+        query: { client_id: id, client_secret: secret, code, redirect_uri },
+      });
+      if (redirect_uri) console.log("[signup] code exchanged with redirect_uri", redirect_uri);
+      return data.access_token;
+    } catch (e) {
+      lastError = e;
+      const sub = (e as GraphError).detail as { error?: { error_subcode?: number } } | undefined;
+      if (sub?.error?.error_subcode !== 36008) throw e; // only retry the redirect_uri mismatch
+    }
+  }
+  throw lastError;
 }
 
 /** Finds the WABA IDs (and business IDs) a token was granted, from its granular scopes. */
