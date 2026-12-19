@@ -11,6 +11,7 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   const b = (await request.json().catch(() => ({}))) as {
     code?: string;
+    pageUrl?: string;
     wabaId?: string;
     phoneNumberId?: string;
     businessId?: string;
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
 
   let token: string;
   try {
-    token = await exchangeCodeForToken(b.code);
+    token = await exchangeCodeForToken(b.code, redirectCandidates(request, b.pageUrl));
   } catch (e) {
     console.error("[signup] code exchange failed", e);
     return Response.json({ error: "Could not complete the connection with Meta. Please try again." }, { status: 400 });
@@ -100,4 +101,28 @@ export async function POST(request: Request) {
     console.error("[signup] onboarding failed", e);
     return Response.json({ error: "Connected to Meta, but setup did not finish. Our team has been notified." }, { status: 500 });
   }
+}
+
+/**
+ * Redirect URIs the login popup may have bound the code to: the page it was
+ * opened from, and the site root. Only our own origin is accepted.
+ */
+function redirectCandidates(request: Request, pageUrl?: string): string[] {
+  const origin = new URL(request.url).origin;
+  const out = new Set<string>();
+  if (pageUrl) {
+    try {
+      const u = new URL(pageUrl);
+      if (u.origin === origin) {
+        const path = u.origin + u.pathname;
+        out.add(path);
+        out.add(path.endsWith("/") ? path.slice(0, -1) : path + "/");
+      }
+    } catch {
+      /* ignore a malformed pageUrl */
+    }
+  }
+  out.add(origin + "/");
+  out.add(origin);
+  return [...out];
 }
