@@ -1,5 +1,5 @@
 import { exchangeCodeForToken } from "@/lib/server/graph";
-import { NoUsableAccountError, connectSharedWaba, onboardFromToken } from "@/lib/server/onboarding";
+import { NoUsableAccountError, connectSharedWaba, onboardFromToken, pendingSharedWabas } from "@/lib/server/onboarding";
 
 export const runtime = "nodejs";
 
@@ -19,8 +19,15 @@ export async function POST(request: Request) {
     phoneNumberId?: string;
     businessId?: string;
     companyName?: string;
+    sessionEvent?: string;
   };
-  if (!b.code && !b.wabaId) return Response.json({ error: "Missing code" }, { status: 400 });
+  console.log("[signup] popup finished", {
+    hasCode: !!b.code,
+    sessionEvent: b.sessionEvent?.slice(0, 40) ?? null,
+    wabaId: b.wabaId ?? null,
+    businessId: b.businessId ?? null,
+  });
+  if (!b.code && !b.wabaId) return Response.json({ error: "Signup was not completed. You can try again." }, { status: 400 });
 
   let token: string | null = null;
   if (b.code) {
@@ -37,7 +44,25 @@ export async function POST(request: Request) {
   // yet, the account_update webhook (or /admin) finishes the job.
   if (!token) {
     if (!b.wabaId || !/^\d+$/.test(b.wabaId)) {
-      return Response.json({ error: "Could not complete the connection with Meta. Please try again." }, { status: 400 });
+      // The popup named no account: connect whatever businesses have newly
+      // shared with ChatFlo (the same accounts the webhook and /admin would).
+      try {
+        const pending = await pendingSharedWabas();
+        let connected = 0;
+        for (const w of pending) {
+          try {
+            await connectSharedWaba(w.id);
+            connected++;
+          } catch (e) {
+            console.warn("[signup] shared account connect failed", { wabaId: w.id, error: (e as Error).message });
+          }
+        }
+        console.log("[signup] no account ID from popup; newly shared accounts", { found: pending.length, connected });
+        if (connected > 0) return Response.json({ ok: true });
+      } catch (e) {
+        console.warn("[signup] could not list shared accounts", (e as Error).message);
+      }
+      return Response.json({ ok: true, pending: true });
     }
     try {
       const r = await connectSharedWaba(b.wabaId, b.businessId && /^\d+$/.test(b.businessId) ? b.businessId : undefined, {
