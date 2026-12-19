@@ -17,6 +17,8 @@ declare global {
 }
 
 interface SessionInfo {
+  /** Last Embedded Signup event seen (FINISH…, CANCEL, ERROR), for server logs. */
+  event?: string;
   wabaId?: string;
   phoneNumberId?: string;
   businessId?: string;
@@ -66,8 +68,10 @@ export function ConnectWhatsApp({ appId, configId, graphVersion }: { appId: stri
       try {
         const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
         if (data?.type !== "WA_EMBEDDED_SIGNUP") return;
+        session.current.event = String(data.event ?? "");
         if (String(data.event).startsWith("FINISH")) {
           session.current = {
+            event: String(data.event),
             wabaId: data.data?.waba_id,
             phoneNumberId: data.data?.phone_number_id,
             businessId: data.data?.business_id,
@@ -93,7 +97,15 @@ export function ConnectWhatsApp({ appId, configId, graphVersion }: { appId: stri
       const res = await fetch("/api/onboarding/embedded-signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, companyName, pageUrl: window.location.origin + window.location.pathname, ...session.current }),
+        body: JSON.stringify({
+          code,
+          companyName,
+          pageUrl: window.location.origin + window.location.pathname,
+          wabaId: session.current.wabaId,
+          phoneNumberId: session.current.phoneNumberId,
+          businessId: session.current.businessId,
+          sessionEvent: session.current.event,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
@@ -130,7 +142,7 @@ export function ConnectWhatsApp({ appId, configId, graphVersion }: { appId: stri
         config_id: configId,
         response_type: "code",
         override_default_response_type: true,
-        extras: { setup: {} },
+        extras: { setup: {}, sessionInfoVersion: "3" },
       },
     );
   }
