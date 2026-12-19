@@ -85,7 +85,7 @@ export function ConnectWhatsApp({ appId, configId, graphVersion }: { appId: stri
     return () => window.removeEventListener("message", onMessage);
   }, []);
 
-  async function finish(code: string) {
+  async function finish(code?: string) {
     setState({ kind: "working", msg: "Connecting your number to ChatFlo…" });
     // The session-info message can arrive just after the login callback.
     for (let i = 0; i < 10 && !session.current.wabaId; i++) await new Promise((r) => setTimeout(r, 300));
@@ -99,7 +99,9 @@ export function ConnectWhatsApp({ appId, configId, graphVersion }: { appId: stri
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
       setState({
         kind: "done",
-        msg: "Your WhatsApp number is connected to ChatFlo. We'll be in touch on WhatsApp to set up your templates and automations.",
+        msg: data.pending
+          ? "Your WhatsApp signup is complete. We're finishing the connection to ChatFlo now; it usually takes a minute, and we'll be in touch on WhatsApp."
+          : "Your WhatsApp number is connected to ChatFlo. We'll be in touch on WhatsApp to set up your templates and automations.",
       });
     } catch (e) {
       setState({ kind: "error", msg: (e as Error).message });
@@ -115,7 +117,14 @@ export function ConnectWhatsApp({ appId, configId, graphVersion }: { appId: stri
       (response) => {
         const code = response.authResponse?.code;
         if (code) void finish(code);
-        else setState((s) => (s.kind === "error" ? s : { kind: "error", msg: "Signup was not completed. You can try again." }));
+        // Some finished signups return no code; the session info still names the account.
+        else
+          void (async () => {
+            // Give the session-info message a moment to arrive.
+            for (let i = 0; i < 10 && !session.current.wabaId; i++) await new Promise((r) => setTimeout(r, 300));
+            if (session.current.wabaId) void finish();
+            else setState((s) => (s.kind === "error" ? s : { kind: "error", msg: "Signup was not completed. You can try again." }));
+          })();
       },
       {
         config_id: configId,
