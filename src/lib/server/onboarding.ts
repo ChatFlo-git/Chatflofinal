@@ -142,13 +142,20 @@ export async function partnerAccount(): Promise<{ token: string; businessId?: st
  * never-expiring System User token; no token from the business is needed.
  * Accounts already connected are left as they are.
  */
-export async function connectSharedWaba(wabaId: string, businessId?: string) {
+export async function connectSharedWaba(wabaId: string, businessId?: string, opts: { requireShared?: boolean } = {}) {
   if (!/^\d+$/.test(wabaId)) throw new Error("Invalid account ID");
   const [existing] = await sql<{ id: number }[]>`SELECT id FROM clients WHERE waba_id = ${wabaId}`;
   if (existing) return { clientId: existing.id, alreadyConnected: true as const };
 
   const partner = await partnerAccount();
   if (!partner) throw new Error("No partner account set. On ChatFlo's own client page, click “Use as ChatFlo partner account”.");
+
+  // For IDs that came from a browser: only accounts another business shared with ChatFlo.
+  if (opts.requireShared) {
+    if (!partner.businessId) throw new Error("ChatFlo's business portfolio ID is unknown.");
+    const shared = await clientWabaIds(partner.businessId, partner.token);
+    if (!shared.includes(wabaId)) throw new Error(`Account ${wabaId} is not shared with ChatFlo (yet).`);
+  }
 
   // Give ChatFlo's system user access to the shared account (fine if it already has it).
   const me = await getMe(partner.token);

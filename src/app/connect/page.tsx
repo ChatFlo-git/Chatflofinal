@@ -28,9 +28,12 @@ export default async function ConnectPage({
   const status = one("status");
   const reason = one("reason");
   const numbers = Number(one("numbers") ?? 0);
-  const popup = one("mode") === "popup";
+  // Default: the JavaScript SDK popup (shows every WhatsApp step). Other flows stay
+  // reachable: ?mode=hosted (Meta-hosted page) and ?mode=redirect.
+  const mode = one("mode");
+  const popup = mode !== "hosted" && mode !== "redirect";
   // Meta-hosted Embedded Signup link (App Dashboard). Only an https Meta link is used.
-  const hostedRaw = one("mode") === "redirect" ? "" : process.env.NEXT_PUBLIC_META_HOSTED_ES_URL ?? "";
+  const hostedRaw = mode !== "hosted" ? "" : process.env.NEXT_PUBLIC_META_HOSTED_ES_URL ?? "";
   const hostedUrl = /^https:\/\/([a-z0-9-]+\.)*facebook\.com\//i.test(hostedRaw) ? hostedRaw : "";
   return (
     <section className="py-14 sm:py-20">
