@@ -99,17 +99,28 @@ export async function exchangeRedirectCode(code: string, redirectUri: string): P
 }
 
 /** Finds the WABA IDs (and business IDs) a token was granted, from its granular scopes. */
-export async function grantedTargets(token: string): Promise<{ wabaIds: string[]; businessIds: string[]; userId?: string }> {
+export async function grantedTargets(
+  token: string,
+): Promise<{ wabaIds: string[]; businessIds: string[]; userId?: string; scopes: string[] }> {
   const { id, secret } = appCredentials();
   const data = await call<{
-    data: { user_id?: string; granular_scopes?: { scope: string; target_ids?: string[] }[] };
+    data: {
+      user_id?: string;
+      scopes?: string[];
+      granular_scopes?: { scope: string; target_ids?: string[] }[];
+    };
   }>("GET", "debug_token", { query: { input_token: token, access_token: `${id}|${secret}` } });
-  const scopes = data.data.granular_scopes ?? [];
-  const ids = (s: string) => scopes.find((x) => x.scope === s)?.target_ids ?? [];
+  const granular = data.data.granular_scopes ?? [];
+  const ids = (s: string) => granular.find((x) => x.scope === s)?.target_ids ?? [];
   return {
     wabaIds: ids("whatsapp_business_management"),
     businessIds: ids("business_management"),
     userId: data.data.user_id,
+    // For logs: each scope with how many targets it names ("all" = no target list).
+    scopes: (data.data.scopes ?? []).map((s) => {
+      const g = granular.find((x) => x.scope === s);
+      return `${s}:${g?.target_ids ? g.target_ids.length : "all"}`;
+    }),
   };
 }
 
@@ -156,6 +167,21 @@ export async function ownedWabaIds(businessId: string, token: string): Promise<s
 }
 
 /** Subscribe our app to this WABA's webhooks (messages, statuses, template updates). */
+/** Business portfolios the token's user can see. */
+export async function myBusinessIds(token: string): Promise<string[]> {
+  const data = await call<{ data: { id: string }[] }>("GET", "me/businesses", { token, query: { fields: "id", limit: 50 } });
+  return data.data.map((b) => b.id);
+}
+
+/** Messaging accounts other businesses have shared with this (partner) business. */
+export async function clientWabaIds(businessId: string, token: string): Promise<string[]> {
+  const data = await call<{ data: { id: string }[] }>("GET", `${businessId}/client_whatsapp_business_accounts`, {
+    token,
+    query: { fields: "id", limit: 50 },
+  });
+  return data.data.map((w) => w.id);
+}
+
 export function subscribeApp(wabaId: string, token: string) {
   return call<{ success: boolean }>("POST", `${wabaId}/subscribed_apps`, { token });
 }

@@ -1,4 +1,6 @@
-import { grantedTargets, ownedWabaIds } from "@/lib/server/graph";
+import { clientWabaIds, getWaba, grantedTargets, myBusinessIds, ownedWabaIds } from "@/lib/server/graph";
+import { sql } from "@/lib/server/db";
+import { decrypt } from "@/lib/server/crypto";
 import { connectWaba, switchToPartnerToken } from "@/lib/server/tenants";
 
 export interface OnboardHints {
@@ -26,19 +28,21 @@ export class NoUsableAccountError extends Error {}
  */
 export async function onboardFromToken(token: string, hints: OnboardHints = {}): Promise<OnboardResult> {
   const granted = await grantedTargets(token);
+  console.log("[signup] token scopes", { scopes: granted.scopes, wabaIds: granted.wabaIds.length, businessIds: granted.businessIds.length });
   const preferred = hints.wabaId && granted.wabaIds.includes(hints.wabaId) ? [hints.wabaId] : [];
   const businessId = hints.businessId && granted.businessIds.includes(hints.businessId) ? hints.businessId : undefined;
   const tried = new Set<string>();
   const results: Awaited<ReturnType<typeof connectWaba>>[] = [];
   const failures: string[] = [];
+  const fallbackNotes: string[] = [];
 
-  const attempt = async (wabaId: string) => {
+  const attempt = async (wabaId: string, useToken = token) => {
     if (tried.has(wabaId)) return;
     tried.add(wabaId);
     try {
       results.push(
         await connectWaba({
-          token,
+          token: useToken,
           wabaId,
           name: hints.companyName?.slice(0, 120) || undefined,
           businessId,
@@ -63,6 +67,41 @@ export async function onboardFromToken(token: string, hints: OnboardHints = {}):
     }
   }
 
+  // Some signups return a token whose scopes list no account IDs. Then look for
+  // accounts this signup could have created, never touching accounts that are
+  // already connected or that belong to ChatFlo's own business.
+  if (results.length === 0) {
+    const known = new Set((await sql<{ waba_id: string }[]>`SELECT waba_id FROM clients`).map((r) => r.waba_id));
+    const partner = await partnerAccount();
+    const fresh = (ids: string[]) => ids.filter((id) => !known.has(id));
+
+    // (a) Business portfolios the signing-in user manages, except ChatFlo's.
+    const businesses = await myBusinessIds(token).catch((e) => {
+      fallbackNotes.push(`me/businesses: ${(e as Error).message}`);
+      return [] as string[];
+    });
+    for (const biz of businesses) {
+      if (biz === partner?.businessId) continue;
+      const owned = await ownedWabaIds(biz, token).catch(() => [] as string[]);
+      for (const id of fresh(owned)) await attempt(id);
+    }
+
+    // (b) Accounts shared with ChatFlo as partner during the signup.
+    if (results.length === 0 && partner?.businessId) {
+      const shared = await clientWabaIds(partner.businessId, partner.token).catch((e) => {
+        fallbackNotes.push(`client_whatsapp_business_accounts: ${(e as Error).message}`);
+        return [] as string[];
+      });
+      for (const id of fresh(shared)) await attempt(id, partner.token);
+    }
+    console.warn("[signup] scopes had no account IDs; fallback", {
+      businesses: businesses.length,
+      partnerBusiness: !!partner?.businessId,
+      connected: results.length,
+      notes: fallbackNotes,
+    });
+  }
+
   if (results.length === 0) {
     console.error("[signup] no usable account", { granted, failures });
     throw new NoUsableAccountError("No usable WhatsApp Business Account was shared.");
@@ -84,4 +123,15 @@ export async function onboardFromToken(token: string, hints: OnboardHints = {}):
   return {
     accounts: results.map((r) => ({ name: r.name, numbers: r.numbers, registered: r.registered.length, issues: r.registerErrors.length })),
   };
+}
+
+/** ChatFlo's own (partner) account: its token and business portfolio ID. */
+async function partnerAccount(): Promise<{ token: string; businessId?: string } | null> {
+  const [row] = await sql<{ access_token_enc: string; meta_business_id: string | null; waba_id: string }[]>`
+    SELECT access_token_enc, meta_business_id, waba_id FROM clients WHERE is_partner LIMIT 1`;
+  if (!row) return null;
+  const token = decrypt(row.access_token_enc);
+  const businessId =
+    row.meta_business_id ?? (await getWaba(row.waba_id, token).catch(() => null))?.owner_business_info?.id ?? undefined;
+  return { token, businessId };
 }
