@@ -64,7 +64,9 @@ The code does that subscription automatically during onboarding.
 1. App Dashboard → **Facebook Login for Business** (add the product if missing) → **Settings**:
    - **Login with the JavaScript SDK:** Yes
    - **Allowed domains for the JavaScript SDK:** `https://chatflo.in`
-   - **Valid OAuth redirect URIs:** `https://chatflo.in/`
+   - **Valid OAuth redirect URIs:** `https://chatflo.in/api/onboarding/callback` and
+     `https://www.chatflo.in/api/onboarding/callback` (the signup sends people back here; the
+     address must match exactly). Keep `https://chatflo.in/` too.
 2. **Facebook Login for Business → Configurations → Create configuration**:
    - Name: `ChatFlo WhatsApp signup`
    - Login variation: **WhatsApp Embedded Signup**
@@ -72,7 +74,8 @@ The code does that subscription automatically during onboarding.
    - Assets: **WhatsApp accounts**
    - Permissions: `whatsapp_business_management`, `whatsapp_business_messaging` (and `business_management` if offered)
 3. Copy the **Configuration ID** into `NEXT_PUBLIC_META_ES_CONFIG_ID` in Vercel, then redeploy.
-4. Test on `https://chatflo.in/connect`. Until App Review is approved, only people with a role on the app
+4. Test on `https://chatflo.in/connect`. The button sends you to Meta and back to
+   `/api/onboarding/callback`; the old JavaScript SDK popup is still at `/connect?mode=popup`. Until App Review is approved, only people with a role on the app
    (Admin, Developer, Tester) can complete it.
 
 Meta names and menus move often. If a label differs, look for the same idea nearby.

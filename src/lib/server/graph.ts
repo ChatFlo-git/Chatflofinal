@@ -86,6 +86,18 @@ export async function exchangeCodeForToken(code: string, redirectCandidates: str
   throw lastError;
 }
 
+/**
+ * Exchanges a code from the redirect sign-in flow. The redirect_uri must be the
+ * exact address the sign-in dialog sent the user back to.
+ */
+export async function exchangeRedirectCode(code: string, redirectUri: string): Promise<string> {
+  const { id, secret } = appCredentials();
+  const data = await call<{ access_token: string }>("GET", "oauth/access_token", {
+    query: { client_id: id, client_secret: secret, code, redirect_uri: redirectUri },
+  });
+  return data.access_token;
+}
+
 /** Finds the WABA IDs (and business IDs) a token was granted, from its granular scopes. */
 export async function grantedTargets(token: string): Promise<{ wabaIds: string[]; businessIds: string[]; userId?: string }> {
   const { id, secret } = appCredentials();

@@ -1,6 +1,16 @@
 import { pageMeta } from "@/lib/seo";
 import { Container } from "@/components/ui/Container";
 import { ConnectWhatsApp } from "./ConnectWhatsApp";
+import { ConnectRedirect } from "./ConnectRedirect";
+
+const REASONS: Record<string, string> = {
+  cancelled: "Signup was closed before it finished. You can try again.",
+  state: "Your signup session expired or was opened in another browser. Please start again from this page.",
+  exchange: "Could not complete the connection with Meta. Please try again.",
+  no_account: "No usable WhatsApp Business Account was shared. Please run the signup again and choose your account, or contact us.",
+  setup: "Connected to Meta, but setup did not finish. Our team has been notified.",
+  config: "WhatsApp signup is not configured yet.",
+};
 
 export const metadata = pageMeta({
   title: "Connect WhatsApp",
@@ -8,7 +18,17 @@ export const metadata = pageMeta({
   path: "/connect",
 });
 
-export default function ConnectPage() {
+export default async function ConnectPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const sp = await searchParams;
+  const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
+  const status = one("status");
+  const reason = one("reason");
+  const numbers = Number(one("numbers") ?? 0);
+  const popup = one("mode") === "popup";
   return (
     <section className="py-14 sm:py-20">
       <Container className="max-w-2xl">
@@ -28,12 +48,30 @@ export default function ConnectPage() {
           Before you start: the number must not be active on the WhatsApp or WhatsApp Business app. If it is, delete
           that WhatsApp account first (in the app: Settings → Account → Delete account).
         </p>
-        <div className="mt-10">
-          <ConnectWhatsApp
-            appId={process.env.NEXT_PUBLIC_META_APP_ID ?? ""}
-            configId={process.env.NEXT_PUBLIC_META_ES_CONFIG_ID ?? ""}
-            graphVersion={process.env.META_GRAPH_VERSION || "v26.0"}
-          />
+        <div className="mt-10 space-y-6">
+          {status === "ok" && (
+            <p role="status" className="rounded-xl bg-brand-50 p-4 font-semibold text-brand-700">
+              Your WhatsApp {numbers === 1 ? "number is" : "account is"} connected to ChatFlo. We&apos;ll be in touch on
+              WhatsApp to set up your templates and automations.
+            </p>
+          )}
+          {status === "error" && (
+            <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">
+              {REASONS[reason ?? ""] ?? REASONS.exchange}
+            </p>
+          )}
+          {status !== "ok" &&
+            (popup ? (
+              <ConnectWhatsApp
+                appId={process.env.NEXT_PUBLIC_META_APP_ID ?? ""}
+                configId={process.env.NEXT_PUBLIC_META_ES_CONFIG_ID ?? ""}
+                graphVersion={process.env.META_GRAPH_VERSION || "v26.0"}
+              />
+            ) : process.env.NEXT_PUBLIC_META_ES_CONFIG_ID ? (
+              <ConnectRedirect />
+            ) : (
+              <p className="text-sm text-ink-500">WhatsApp signup is not configured yet.</p>
+            ))}
         </div>
       </Container>
     </section>
