@@ -1,4 +1,4 @@
-import { clientWabaIds, getWaba, grantedTargets, myBusinessIds, ownedWabaIds } from "@/lib/server/graph";
+import { assignUserToWaba, clientWabaIds, getMe, getWaba, grantedTargets, myBusinessIds, ownedWabaIds } from "@/lib/server/graph";
 import { sql } from "@/lib/server/db";
 import { decrypt } from "@/lib/server/crypto";
 import { connectWaba, switchToPartnerToken } from "@/lib/server/tenants";
@@ -126,7 +126,7 @@ export async function onboardFromToken(token: string, hints: OnboardHints = {}):
 }
 
 /** ChatFlo's own (partner) account: its token and business portfolio ID. */
-async function partnerAccount(): Promise<{ token: string; businessId?: string } | null> {
+export async function partnerAccount(): Promise<{ token: string; businessId?: string } | null> {
   const [row] = await sql<{ access_token_enc: string; meta_business_id: string | null; waba_id: string }[]>`
     SELECT access_token_enc, meta_business_id, waba_id FROM clients WHERE is_partner LIMIT 1`;
   if (!row) return null;
@@ -134,4 +134,52 @@ async function partnerAccount(): Promise<{ token: string; businessId?: string } 
   const businessId =
     row.meta_business_id ?? (await getWaba(row.waba_id, token).catch(() => null))?.owner_business_info?.id ?? undefined;
   return { token, businessId };
+}
+
+/**
+ * Connects a Messaging account that a business shared with ChatFlo as partner
+ * (Hosted Embedded Signup, or sharing in Business Settings). Uses ChatFlo's
+ * never-expiring System User token; no token from the business is needed.
+ * Accounts already connected are left as they are.
+ */
+export async function connectSharedWaba(wabaId: string, businessId?: string) {
+  if (!/^\d+$/.test(wabaId)) throw new Error("Invalid account ID");
+  const [existing] = await sql<{ id: number }[]>`SELECT id FROM clients WHERE waba_id = ${wabaId}`;
+  if (existing) return { clientId: existing.id, alreadyConnected: true as const };
+
+  const partner = await partnerAccount();
+  if (!partner) throw new Error("No partner account set. On ChatFlo's own client page, click “Use as ChatFlo partner account”.");
+
+  // Give ChatFlo's system user access to the shared account (fine if it already has it).
+  const me = await getMe(partner.token);
+  try {
+    await assignUserToWaba(wabaId, partner.token, me.id);
+  } catch (e) {
+    console.warn("[shared] assign system user failed (continuing)", wabaId, (e as Error).message);
+  }
+
+  const r = await connectWaba({
+    token: partner.token,
+    wabaId,
+    businessId,
+    source: "hosted_signup",
+    registerNumbers: true,
+  });
+  await sql`UPDATE clients SET uses_partner_token = true, updated_at = now() WHERE id = ${r.clientId}`;
+  console.log("[shared] connected", { clientId: r.clientId, numbers: r.numbers, registered: r.registered, errors: r.registerErrors, warnings: r.warnings });
+  return { ...r, alreadyConnected: false as const };
+}
+
+/** Accounts shared with ChatFlo that are not connected yet (for the admin list). */
+export async function pendingSharedWabas(): Promise<{ id: string; name: string; business?: string }[]> {
+  const partner = await partnerAccount();
+  if (!partner?.businessId) return [];
+  const known = new Set((await sql<{ waba_id: string }[]>`SELECT waba_id FROM clients`).map((r) => r.waba_id));
+  const ids = (await clientWabaIds(partner.businessId, partner.token)).filter((id) => !known.has(id));
+  return Promise.all(
+    ids.map(async (id) => {
+      const w = await getWaba(id, partner.token).catch(() => null);
+      return { id, name: w?.name ?? `Account ${id}`, business: w?.owner_business_info?.name };
+    }),
+  );
 }

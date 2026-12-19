@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS clients (
   waba_id          TEXT NOT NULL UNIQUE,
   waba_name        TEXT,
   access_token_enc TEXT NOT NULL,                           -- AES-256-GCM, see src/lib/server/crypto.ts
-  token_source     TEXT NOT NULL DEFAULT 'embedded_signup', -- embedded_signup | manual
+  token_source     TEXT NOT NULL DEFAULT 'embedded_signup', -- embedded_signup | hosted_signup | manual
   onboarded_by     TEXT,                                    -- Facebook user name/ID who completed signup
   created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()

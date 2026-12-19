@@ -59,6 +59,21 @@ Redeploy after adding variables (Deployments → ⋯ → **Redeploy**).
 This one app-level webhook receives events for every client WABA that subscribes the app.
 The code does that subscription automatically during onboarding.
 
+## 4a. Hosted Embedded Signup (the /connect button)
+
+Meta runs the WhatsApp steps on its own page, and tells ChatFlo by webhook when a business finishes.
+1. App Dashboard → **WhatsApp** → **Configuration** → Webhook fields: make sure **account_update** is
+   **Subscribed**.
+2. Copy the **Hosted Embedded Signup** link for your configuration from the App Dashboard (it is a
+   facebook.com link and is not a secret).
+3. Vercel → Settings → Environment Variables → add `NEXT_PUBLIC_META_HOSTED_ES_URL` = that link
+   (type: plain, not Sensitive), then redeploy.
+4. When a business finishes, the `account_update` webhook (`PARTNER_ADDED`) connects its account with
+   ChatFlo's System User token. If a webhook is missed, `/admin` lists the account under "Shared with
+   ChatFlo, not connected yet" with a **Connect** button.
+
+The older flows stay available: `/connect?mode=redirect` and `/connect?mode=popup`.
+
 ## 4. Embedded Signup configuration (Facebook Login for Business)
 
 1. App Dashboard → **Facebook Login for Business** (add the product if missing) → **Settings**:

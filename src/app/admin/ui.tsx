@@ -451,3 +451,29 @@ export function PartnerButton({ clientId, action, label }: { clientId: number; a
     </span>
   );
 }
+
+export function ConnectSharedButton({ wabaId }: { wabaId: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function go() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await api("/api/admin/shared", "POST", { wabaId });
+      const issues = [...(r.registerErrors ?? []), ...(r.warnings ?? [])].join(" ");
+      setMsg(r.alreadyConnected ? { ok: true, text: "Already connected." } : issues ? { ok: false, text: `Connected, with issues: ${issues}` } : { ok: true, text: `Connected with ${r.numbers} number(s).` });
+      router.refresh();
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <span>
+      <button onClick={go} disabled={busy} className={btnGhost}>{busy ? "Connecting…" : "Connect"}</button>
+      <Msg m={msg} />
+    </span>
+  );
+}
