@@ -151,7 +151,7 @@ export interface ConnectInput {
   wabaId: string;
   name?: string;
   businessId?: string;
-  source: "embedded_signup" | "manual";
+  source: "embedded_signup" | "hosted_signup" | "manual";
   onboardedBy?: string;
   /** Number chosen in Embedded Signup; registered if not yet on Cloud API. */
   phoneNumberId?: string;

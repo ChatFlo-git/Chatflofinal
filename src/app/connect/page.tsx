@@ -29,6 +29,9 @@ export default async function ConnectPage({
   const reason = one("reason");
   const numbers = Number(one("numbers") ?? 0);
   const popup = one("mode") === "popup";
+  // Meta-hosted Embedded Signup link (App Dashboard). Only an https Meta link is used.
+  const hostedRaw = one("mode") === "redirect" ? "" : process.env.NEXT_PUBLIC_META_HOSTED_ES_URL ?? "";
+  const hostedUrl = /^https:\/\/([a-z0-9-]+\.)*facebook\.com\//i.test(hostedRaw) ? hostedRaw : "";
   return (
     <section className="py-14 sm:py-20">
       <Container className="max-w-2xl">
@@ -67,6 +70,21 @@ export default async function ConnectPage({
                 configId={process.env.NEXT_PUBLIC_META_ES_CONFIG_ID ?? ""}
                 graphVersion={process.env.META_GRAPH_VERSION || "v26.0"}
               />
+            ) : hostedUrl ? (
+              <div className="space-y-3">
+                <a
+                  href={hostedUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center rounded-full bg-whatsapp px-7 py-3.5 font-semibold text-white hover:bg-whatsapp-dark"
+                >
+                  Connect WhatsApp
+                </a>
+                <p className="text-sm text-ink-600">
+                  Meta&apos;s secure signup opens in a new tab. When you finish there, your number connects to ChatFlo
+                  automatically, usually within a minute, and we&apos;ll contact you on WhatsApp.
+                </p>
+              </div>
             ) : process.env.NEXT_PUBLIC_META_ES_CONFIG_ID ? (
               <ConnectRedirect />
             ) : (

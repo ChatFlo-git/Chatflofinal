@@ -1,3 +1,4 @@
+import { connectSharedWaba } from "./onboarding";
 import { sql } from "./db";
 import { findByPhoneNumberId } from "./tenants";
 import { send, upsertContact } from "./messaging";
@@ -54,6 +55,8 @@ export async function processEvent(eventId: number, body: WebhookBody) {
       for (const change of entry.changes ?? []) {
         if (change.field === "messages" || change.value?.messages || change.value?.statuses) {
           await handleMessagesChange(change);
+        } else if (change.field === "account_update") {
+          await handleAccountUpdate(change);
         } else {
           // message_template_status_update, phone_number_quality_update, account_update…
           // are kept in webhook_events for now; surface them in the dashboard later.
@@ -66,6 +69,20 @@ export async function processEvent(eventId: number, body: WebhookBody) {
     console.error("[wa] processing failed", e);
     await sql`UPDATE webhook_events SET error = ${String((e as Error).message)} WHERE id = ${eventId}`;
   }
+}
+
+/**
+ * A business finished signup and shared its Messaging account with ChatFlo
+ * (PARTNER_ADDED; PARTNER_APP_INSTALLED for app-only installs): connect it.
+ */
+async function handleAccountUpdate(change: Change) {
+  const v = change.value as { event?: string; waba_info?: { waba_id?: string; owner_business_id?: string } } | undefined;
+  console.log("[wa] account_update", v?.event, { waba: v?.waba_info?.waba_id, business: v?.waba_info?.owner_business_id });
+  if (v?.event !== "PARTNER_ADDED" && v?.event !== "PARTNER_APP_INSTALLED") return;
+  const wabaId = v.waba_info?.waba_id;
+  if (!wabaId) return;
+  const r = await connectSharedWaba(wabaId, v.waba_info?.owner_business_id);
+  if (r.alreadyConnected) console.log("[wa] account_update: already connected", wabaId);
 }
 
 function textOf(m: WaMessage): string | null {
