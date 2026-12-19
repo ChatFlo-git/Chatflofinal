@@ -63,19 +63,24 @@ function appCredentials() {
  */
 export async function exchangeCodeForToken(code: string, redirectCandidates: string[] = []): Promise<string> {
   const { id, secret } = appCredentials();
-  const attempts: (string | undefined)[] = [undefined, ...redirectCandidates];
+  // undefined = no redirect_uri; "" = empty redirect_uri, which is what Meta's own
+  // server SDKs send for codes that came from the JavaScript SDK popup.
+  const attempts: (string | undefined)[] = [undefined, "", ...redirectCandidates];
   let lastError: unknown;
   for (const redirect_uri of attempts) {
+    const label = redirect_uri === undefined ? "(none)" : redirect_uri === "" ? "(empty)" : redirect_uri;
     try {
       const data = await call<{ access_token: string }>("GET", "oauth/access_token", {
         query: { client_id: id, client_secret: secret, code, redirect_uri },
       });
-      if (redirect_uri) console.log("[signup] code exchanged with redirect_uri", redirect_uri);
+      console.log("[signup] code exchanged with redirect_uri", label);
       return data.access_token;
     } catch (e) {
       lastError = e;
-      const sub = (e as GraphError).detail as { error?: { error_subcode?: number } } | undefined;
-      if (sub?.error?.error_subcode !== 36008) throw e; // only retry the redirect_uri mismatch
+      const err = ((e as GraphError).detail as { error?: { code?: number; error_subcode?: number } } | undefined)?.error;
+      console.warn("[signup] exchange attempt failed", { redirect_uri: label, code: err?.code, subcode: err?.error_subcode });
+      // Retry only redirect_uri problems: mismatch (100/36008) or domain not allowed (191).
+      if (err?.error_subcode !== 36008 && err?.code !== 191) throw e;
     }
   }
   throw lastError;
