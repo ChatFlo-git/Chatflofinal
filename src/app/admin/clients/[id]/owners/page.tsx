@@ -63,8 +63,7 @@ export default async function OwnersPage({ params }: { params: Promise<{ id: str
                 <li key={m.id} className="py-2">
                   <span className="font-semibold text-ink-900">{describe(m)}</span>
                   <span className="block text-ink-600">
-                    {rates(m)}
-                    {m.min_hire && ` · minimum ${m.min_hire}`} · diesel: {m.diesel} · operator: {m.operator ? "yes" : "no"} · goes to: {TRAVEL[m.travel]}
+                    {rates(m)} · operator: {m.operator ? "yes" : "no"} · goes to: {TRAVEL[m.travel]}
                     {m.transport_charge && ` · transport ${m.transport_charge}`}
                   </span>
                   {m.submitted_name !== o.name && <span className="block text-red-700">Sent later under the name “{m.submitted_name}”</span>}

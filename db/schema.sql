@@ -122,8 +122,6 @@ CREATE TABLE IF NOT EXISTS owner_machines (
   rate_hour        NUMERIC(10,2),                           -- INR; an owner gives at least one of the three rates
   rate_day         NUMERIC(10,2),
   rate_trip        NUMERIC(10,2),
-  min_hire         TEXT,
-  diesel           TEXT NOT NULL,                           -- owner | customer
   operator         BOOLEAN NOT NULL,
   travel           TEXT NOT NULL,                           -- district | nearby | kerala
   transport_charge TEXT,
@@ -131,9 +129,11 @@ CREATE TABLE IF NOT EXISTS owner_machines (
   UNIQUE (submission_id, position)
 );
 CREATE INDEX IF NOT EXISTS owner_machines_owner_idx ON owner_machines(owner_id);
--- For a database where the first draft of this table (one rate + unit) was already created.
+-- For a database where the first draft of this table was already created.
 ALTER TABLE owner_machines ADD COLUMN IF NOT EXISTS rate_hour NUMERIC(10,2);
 ALTER TABLE owner_machines ADD COLUMN IF NOT EXISTS rate_day  NUMERIC(10,2);
 ALTER TABLE owner_machines ADD COLUMN IF NOT EXISTS rate_trip NUMERIC(10,2);
 ALTER TABLE owner_machines DROP COLUMN IF EXISTS rate;
 ALTER TABLE owner_machines DROP COLUMN IF EXISTS rate_unit;
+ALTER TABLE owner_machines DROP COLUMN IF EXISTS min_hire;
+ALTER TABLE owner_machines DROP COLUMN IF EXISTS diesel;

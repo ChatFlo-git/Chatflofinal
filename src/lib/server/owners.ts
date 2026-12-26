@@ -1,6 +1,6 @@
 import { sql } from "./db";
 import {
-  DIESEL, MAX_MACHINES, OLDEST_YEAR, OTHER, TRAVEL, districts, indianMobile, isLang, machines, type Lang,
+  MAX_MACHINES, OLDEST_YEAR, OTHER, TRAVEL, districts, indianMobile, isLang, machines, type Lang,
 } from "@/content/yanthram/owner-form";
 
 // Machine owners who register through a client's public web form.
@@ -19,7 +19,7 @@ export class FormError extends Error {
 
 interface MachineInput {
   typeCode: string; typeOther: string | null; company: string | null; model: string | null; year: number | null;
-  rateHour: number | null; rateDay: number | null; rateTrip: number | null; minHire: string | null; diesel: string; operator: boolean; travel: string; transportCharge: string | null;
+  rateHour: number | null; rateDay: number | null; rateTrip: number | null; operator: boolean; travel: string; transportCharge: string | null;
 }
 export interface OwnerInput {
   submissionId: string; name: string; waId: string; altPhone: string | null; district: string; place: string; language: Lang; machines: MachineInput[];
@@ -86,8 +86,6 @@ export function parseOwnerForm(body: unknown): OwnerInput {
         rateHour,
         rateDay,
         rateTrip,
-        minHire: optional(m.minHire, "minHire", 60),
-        diesel: oneOf(m.diesel, DIESEL, "diesel"),
         operator: m.operator,
         travel: oneOf(m.travel, TRAVEL, "travel"),
         transportCharge: optional(m.transportCharge, "transportCharge", 80),
@@ -116,8 +114,8 @@ export async function saveOwner(wabaId: string, o: OwnerInput) {
     }
     for (const [i, m] of o.machines.entries()) {
       await tx`
-        INSERT INTO owner_machines (owner_id, submission_id, position, submitted_name, type_code, type_other, company, model, year, rate_hour, rate_day, rate_trip, min_hire, diesel, operator, travel, transport_charge)
-        VALUES (${owner.id}, ${o.submissionId}, ${i}, ${o.name}, ${m.typeCode}, ${m.typeOther}, ${m.company}, ${m.model}, ${m.year}, ${m.rateHour}, ${m.rateDay}, ${m.rateTrip}, ${m.minHire}, ${m.diesel}, ${m.operator}, ${m.travel}, ${m.transportCharge})
+        INSERT INTO owner_machines (owner_id, submission_id, position, submitted_name, type_code, type_other, company, model, year, rate_hour, rate_day, rate_trip, operator, travel, transport_charge)
+        VALUES (${owner.id}, ${o.submissionId}, ${i}, ${o.name}, ${m.typeCode}, ${m.typeOther}, ${m.company}, ${m.model}, ${m.year}, ${m.rateHour}, ${m.rateDay}, ${m.rateTrip}, ${m.operator}, ${m.travel}, ${m.transportCharge})
         ON CONFLICT (submission_id, position) DO NOTHING`;
     }
   });
@@ -128,7 +126,7 @@ export interface OwnerRow {
 }
 export interface OwnerMachineRow {
   id: number; owner_id: number; submitted_name: string; type_code: string; type_other: string | null; company: string | null; model: string | null; year: number | null;
-  rate_hour: string | null; rate_day: string | null; rate_trip: string | null; min_hire: string | null; diesel: string; operator: boolean; travel: string; transport_charge: string | null; created_at: Date;
+  rate_hour: string | null; rate_day: string | null; rate_trip: string | null; operator: boolean; travel: string; transport_charge: string | null; created_at: Date;
 }
 
 /** Newest activity first, those waiting for a check on top. Null when the tables are not there yet. */

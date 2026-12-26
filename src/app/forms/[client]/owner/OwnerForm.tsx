@@ -7,11 +7,11 @@ import {
 
 interface MachineState {
   key: number; category: string; typeCode: string; typeOther: string; company: string; companyOther: string; model: string; modelOther: string; year: string;
-  rateHour: string; rateDay: string; rateTrip: string; minHire: string; diesel: string; operator: string; travel: string; transportCharge: string;
+  rateHour: string; rateDay: string; rateTrip: string; operator: string; travel: string; transportCharge: string;
 }
 const blank = (key: number): MachineState => ({
   key, category: "", typeCode: "", typeOther: "", company: "", companyOther: "", model: "", modelOther: "", year: "",
-  rateHour: "", rateDay: "", rateTrip: "", minHire: "", diesel: "", operator: "", travel: "", transportCharge: "",
+  rateHour: "", rateDay: "", rateTrip: "", operator: "", travel: "", transportCharge: "",
 });
 
 const box = "mt-1 block min-h-12 w-full rounded-xl border bg-white px-3 py-2 text-base text-[#161616] outline-none focus:border-[#161616] focus:ring-2 focus:ring-[#F5B800]";
@@ -169,14 +169,10 @@ function MachineFields({ t, lang, m, prefix, errors, set, thisYear }: {
             options={[{ value: "unknown", label: t.notSure }, ...Array.from({ length: thisYear - OLDEST_YEAR + 1 }, (_, i) => String(thisYear - i)).map((y) => ({ value: y, label: y }))]} />
           <fieldset>
             <legend className={label}>{t.rate}</legend>
-            <p className="text-sm text-[#524F4A]">{t.rateHint}</p>
             <div className="mt-2 space-y-2">
               {RATES.map(([k, unit]) => <Rate key={k} name={f(k)} title={t[unit]} value={m[k]} onChange={(v) => set({ [k]: v })} error={e(k)} />)}
             </div>
           </fieldset>
-          <Input t={t} name={f("minHire")} title={t.minHire} optional hint={t.minHireHint} value={m.minHire} onChange={(minHire) => set({ minHire })} maxLength={60} />
-          <Choice name={f("diesel")} title={t.diesel} value={m.diesel} onChange={(diesel) => set({ diesel })} error={e("diesel")}
-            options={[{ value: "owner", label: t.owner }, { value: "customer", label: t.customer }]} />
           <Choice name={f("operator")} title={t.operator} value={m.operator} onChange={(operator) => set({ operator })} error={e("operator")}
             options={[{ value: "yes", label: t.yes }, { value: "no", label: t.no }]} />
           <Choice name={f("travel")} title={t.travel} value={m.travel} onChange={(travel) => set({ travel })} error={e("travel")}
@@ -237,7 +233,7 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, initialLang, this
       const given = RATES.filter(([k]) => m[k].trim());
       if (given.length === 0) e[`m${m.key}.rateHour`] = "errRate";
       for (const [k] of given) if (!(rupees(m[k]) >= 1 && rupees(m[k]) <= 1_000_000)) e[`m${m.key}.${k}`] = "errAmount";
-      for (const k of ["year", "diesel", "operator", "travel"] as const) need(k);
+      for (const k of ["year", "operator", "travel"] as const) need(k);
     }
     if (!consent) e.consent = "errRequired";
     return e;
@@ -267,7 +263,7 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, initialLang, this
             company: m.company === OTHER ? m.companyOther : m.company,
             model: m.model && m.model !== OTHER ? m.model : m.modelOther,
             year: m.year === "unknown" ? null : Number(m.year),
-            ...Object.fromEntries(RATES.map(([k]) => [k, m[k].trim() ? rupees(m[k]) : null])), minHire: m.minHire, diesel: m.diesel,
+            ...Object.fromEntries(RATES.map(([k]) => [k, m[k].trim() ? rupees(m[k]) : null])),
             operator: m.operator === "yes", travel: m.travel, transportCharge: m.transportCharge,
           })),
         }),
