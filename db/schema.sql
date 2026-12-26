@@ -92,9 +92,16 @@ ALTER TABLE clients ADD COLUMN IF NOT EXISTS token_expires_at    TIMESTAMPTZ;   
 
 -- v3 (machine owners): owners who register through a client's web form
 -- (/forms/<client>/owner). Everything stays 'pending' until checked in /admin.
-CREATE TABLE IF NOT EXISTS machine_owners (
+-- Tables that only one kind of business needs live in a schema of their own
+-- ("rental" here); what every client uses stays in public. Rows still carry client_id.
+CREATE SCHEMA IF NOT EXISTS rental;
+-- Earlier drafts put these two in public: move them.
+ALTER TABLE IF EXISTS public.machine_owners SET SCHEMA rental;
+ALTER TABLE IF EXISTS public.owner_machines SET SCHEMA rental;
+
+CREATE TABLE IF NOT EXISTS rental.machine_owners (
   id         BIGSERIAL PRIMARY KEY,
-  client_id  BIGINT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+  client_id  BIGINT NOT NULL REFERENCES public.clients(id) ON DELETE CASCADE,
   wa_id      TEXT NOT NULL,                                 -- WhatsApp number as typed in the form, digits only (not proven)
   name       TEXT NOT NULL,
   alt_phone  TEXT,
@@ -108,9 +115,9 @@ CREATE TABLE IF NOT EXISTS machine_owners (
   UNIQUE (client_id, wa_id)
 );
 
-CREATE TABLE IF NOT EXISTS owner_machines (
+CREATE TABLE IF NOT EXISTS rental.owner_machines (
   id               BIGSERIAL PRIMARY KEY,
-  owner_id         BIGINT NOT NULL REFERENCES machine_owners(id) ON DELETE CASCADE,
+  owner_id         BIGINT NOT NULL REFERENCES rental.machine_owners(id) ON DELETE CASCADE,
   submission_id    UUID NOT NULL,                           -- one per form sent, so a double tap is saved once
   position         INT NOT NULL,
   submitted_name   TEXT NOT NULL,                           -- name typed with this submission
@@ -128,12 +135,12 @@ CREATE TABLE IF NOT EXISTS owner_machines (
   created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (submission_id, position)
 );
-CREATE INDEX IF NOT EXISTS owner_machines_owner_idx ON owner_machines(owner_id);
+CREATE INDEX IF NOT EXISTS owner_machines_owner_idx ON rental.owner_machines(owner_id);
 -- For a database where the first draft of this table was already created.
-ALTER TABLE owner_machines ADD COLUMN IF NOT EXISTS rate_hour NUMERIC(10,2);
-ALTER TABLE owner_machines ADD COLUMN IF NOT EXISTS rate_day  NUMERIC(10,2);
-ALTER TABLE owner_machines ADD COLUMN IF NOT EXISTS rate_trip NUMERIC(10,2);
-ALTER TABLE owner_machines DROP COLUMN IF EXISTS rate;
-ALTER TABLE owner_machines DROP COLUMN IF EXISTS rate_unit;
-ALTER TABLE owner_machines DROP COLUMN IF EXISTS min_hire;
-ALTER TABLE owner_machines DROP COLUMN IF EXISTS diesel;
+ALTER TABLE rental.owner_machines ADD COLUMN IF NOT EXISTS rate_hour NUMERIC(10,2);
+ALTER TABLE rental.owner_machines ADD COLUMN IF NOT EXISTS rate_day  NUMERIC(10,2);
+ALTER TABLE rental.owner_machines ADD COLUMN IF NOT EXISTS rate_trip NUMERIC(10,2);
+ALTER TABLE rental.owner_machines DROP COLUMN IF EXISTS rate;
+ALTER TABLE rental.owner_machines DROP COLUMN IF EXISTS rate_unit;
+ALTER TABLE rental.owner_machines DROP COLUMN IF EXISTS min_hire;
+ALTER TABLE rental.owner_machines DROP COLUMN IF EXISTS diesel;

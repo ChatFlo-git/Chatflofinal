@@ -101,20 +101,20 @@ export async function saveOwner(wabaId: string, o: OwnerInput) {
   await sql.begin(async (tx) => {
     // Take the owner's row first: two forms for one number then wait for each other.
     const [owner] = await tx<{ id: number }[]>`
-      INSERT INTO machine_owners (client_id, wa_id, name, alt_phone, district, place, language, consent_at)
+      INSERT INTO rental.machine_owners (client_id, wa_id, name, alt_phone, district, place, language, consent_at)
       VALUES (${client.id}, ${o.waId}, ${o.name}, ${o.altPhone}, ${o.district}, ${o.place}, ${o.language}, now())
       ON CONFLICT (client_id, wa_id) DO UPDATE SET updated_at = now()
       RETURNING id`;
     const [{ mine, recent }] = await tx<{ mine: number; recent: number }[]>`
       SELECT count(*) FILTER (WHERE m.owner_id = ${owner.id})::int AS mine,
              count(*) FILTER (WHERE m.created_at > now() - interval '1 hour')::int AS recent
-      FROM owner_machines m JOIN machine_owners w ON w.id = m.owner_id WHERE w.client_id = ${client.id}`;
+      FROM rental.owner_machines m JOIN rental.machine_owners w ON w.id = m.owner_id WHERE w.client_id = ${client.id}`;
     if (mine + o.machines.length > MAX_MACHINES_PER_OWNER || recent + o.machines.length > MAX_MACHINES_PER_HOUR) {
       throw new FormError("Too many registrations. Please message us on WhatsApp.", 429);
     }
     for (const [i, m] of o.machines.entries()) {
       await tx`
-        INSERT INTO owner_machines (owner_id, submission_id, position, submitted_name, type_code, type_other, company, model, year, rate_hour, rate_day, rate_trip, operator, travel, transport_charge)
+        INSERT INTO rental.owner_machines (owner_id, submission_id, position, submitted_name, type_code, type_other, company, model, year, rate_hour, rate_day, rate_trip, operator, travel, transport_charge)
         VALUES (${owner.id}, ${o.submissionId}, ${i}, ${o.name}, ${m.typeCode}, ${m.typeOther}, ${m.company}, ${m.model}, ${m.year}, ${m.rateHour}, ${m.rateDay}, ${m.rateTrip}, ${m.operator}, ${m.travel}, ${m.transportCharge})
         ON CONFLICT (submission_id, position) DO NOTHING`;
     }
@@ -133,10 +133,10 @@ export interface OwnerMachineRow {
 export async function listOwners(clientId: number): Promise<{ owners: OwnerRow[]; machines: OwnerMachineRow[] } | null> {
   try {
     const owners = await sql<OwnerRow[]>`
-      SELECT id, wa_id, name, alt_phone, district, place, language, status, created_at FROM machine_owners
+      SELECT id, wa_id, name, alt_phone, district, place, language, status, created_at FROM rental.machine_owners
       WHERE client_id = ${clientId} ORDER BY (status = 'pending') DESC, updated_at DESC LIMIT 200`;
     const list = owners.length
-      ? await sql<OwnerMachineRow[]>`SELECT * FROM owner_machines WHERE owner_id IN ${sql(owners.map((o) => o.id))} ORDER BY created_at, position`
+      ? await sql<OwnerMachineRow[]>`SELECT * FROM rental.owner_machines WHERE owner_id IN ${sql(owners.map((o) => o.id))} ORDER BY created_at, position`
       : [];
     return { owners: [...owners], machines: [...list] };
   } catch (e) {
@@ -148,6 +148,6 @@ export async function listOwners(clientId: number): Promise<{ owners: OwnerRow[]
 export const isMissingTable = (e: unknown) => (e as { code?: string }).code === "42P01";
 
 export async function setOwnerStatus(clientId: number, ownerId: number, status: "pending" | "approved" | "rejected") {
-  const rows = await sql`UPDATE machine_owners SET status = ${status} WHERE id = ${ownerId} AND client_id = ${clientId} RETURNING id`;
+  const rows = await sql`UPDATE rental.machine_owners SET status = ${status} WHERE id = ${ownerId} AND client_id = ${clientId} RETURNING id`;
   return rows.length > 0;
 }
