@@ -16,6 +16,13 @@ function describe(m: OwnerMachineRow) {
   return [type, m.company, m.model, m.year ?? "year not sure"].filter(Boolean).join(" · ");
 }
 
+function rates(m: OwnerMachineRow) {
+  return ([[m.rate_hour, "hour"], [m.rate_day, "day"], [m.rate_trip, "trip"]] as const)
+    .filter(([v]) => v !== null)
+    .map(([v, unit]) => `₹${Number(v).toLocaleString("en-IN")} per ${unit}`)
+    .join(" · ");
+}
+
 export default async function OwnersPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdminPage();
   const id = Number((await params).id);
@@ -56,7 +63,7 @@ export default async function OwnersPage({ params }: { params: Promise<{ id: str
                 <li key={m.id} className="py-2">
                   <span className="font-semibold text-ink-900">{describe(m)}</span>
                   <span className="block text-ink-600">
-                    ₹{Number(m.rate).toLocaleString("en-IN")} per {m.rate_unit}
+                    {rates(m)}
                     {m.min_hire && ` · minimum ${m.min_hire}`} · diesel: {m.diesel} · operator: {m.operator ? "yes" : "no"} · goes to: {TRAVEL[m.travel]}
                     {m.transport_charge && ` · transport ${m.transport_charge}`}
                   </span>

@@ -7,11 +7,11 @@ import {
 
 interface MachineState {
   key: number; category: string; typeCode: string; typeOther: string; company: string; companyOther: string; model: string; modelOther: string; year: string;
-  rate: string; rateUnit: string; minHire: string; diesel: string; operator: string; travel: string; transportCharge: string;
+  rateHour: string; rateDay: string; rateTrip: string; minHire: string; diesel: string; operator: string; travel: string; transportCharge: string;
 }
 const blank = (key: number): MachineState => ({
   key, category: "", typeCode: "", typeOther: "", company: "", companyOther: "", model: "", modelOther: "", year: "",
-  rate: "", rateUnit: "", minHire: "", diesel: "", operator: "", travel: "", transportCharge: "",
+  rateHour: "", rateDay: "", rateTrip: "", minHire: "", diesel: "", operator: "", travel: "", transportCharge: "",
 });
 
 const box = "mt-1 block min-h-12 w-full rounded-xl border bg-white px-3 py-2 text-base text-[#161616] outline-none focus:border-[#161616] focus:ring-2 focus:ring-[#F5B800]";
@@ -70,6 +70,24 @@ function Choice({ name, title, value, onChange, error, options }: {
       </div>
       <Err id={`${id}-e`} text={error} />
     </fieldset>
+  );
+}
+
+const RATES = [["rateHour", "hour"], ["rateDay", "day"], ["rateTrip", "trip"]] as const;
+
+function Rate({ name, title, value, onChange, error }: { name: string; title: string; value: string; onChange: (v: string) => void; error?: string }) {
+  const id = useId();
+  return (
+    <div>
+      <div className="flex items-center gap-3">
+        <label htmlFor={id} className="w-2/5 shrink-0 text-base">{title}</label>
+        <div className="relative flex-1">
+          <span aria-hidden="true" className="absolute inset-y-0 left-3 flex items-center text-[#524F4A]">₹</span>
+          <input id={id} data-field={name} inputMode="numeric" autoComplete="off" maxLength={10} className={`${box} mt-0! pl-8! ${border(error)}`} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-e` : undefined} />
+        </div>
+      </div>
+      <Err id={`${id}-e`} text={error} />
+    </div>
   );
 }
 
@@ -149,9 +167,13 @@ function MachineFields({ t, lang, m, prefix, errors, set, thisYear }: {
         <>
           <Select t={t} name={f("year")} title={t.year} value={m.year} onChange={(year) => set({ year })} error={e("year")}
             options={[{ value: "unknown", label: t.notSure }, ...Array.from({ length: thisYear - OLDEST_YEAR + 1 }, (_, i) => String(thisYear - i)).map((y) => ({ value: y, label: y }))]} />
-          <Input t={t} name={f("rate")} title={t.rate} value={m.rate} onChange={(rate) => set({ rate })} error={e("rate")} inputMode="numeric" maxLength={10} />
-          <Choice name={f("rateUnit")} title={t.per} value={m.rateUnit} onChange={(rateUnit) => set({ rateUnit })} error={e("rateUnit")}
-            options={[{ value: "hour", label: t.hour }, { value: "day", label: t.day }, { value: "trip", label: t.trip }]} />
+          <fieldset>
+            <legend className={label}>{t.rate}</legend>
+            <p className="text-sm text-[#524F4A]">{t.rateHint}</p>
+            <div className="mt-2 space-y-2">
+              {RATES.map(([k, unit]) => <Rate key={k} name={f(k)} title={t[unit]} value={m[k]} onChange={(v) => set({ [k]: v })} error={e(k)} />)}
+            </div>
+          </fieldset>
           <Input t={t} name={f("minHire")} title={t.minHire} optional hint={t.minHireHint} value={m.minHire} onChange={(minHire) => set({ minHire })} maxLength={60} />
           <Choice name={f("diesel")} title={t.diesel} value={m.diesel} onChange={(diesel) => set({ diesel })} error={e("diesel")}
             options={[{ value: "owner", label: t.owner }, { value: "customer", label: t.customer }]} />
@@ -189,7 +211,9 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, initialLang, this
   const setO = (p: Partial<typeof owner>) => { setOwner((x) => ({ ...x, ...p })); clear(Object.keys(p)); };
   const setM = (key: number, p: Partial<MachineState>) => {
     setList((x) => x.map((m) => (m.key === key ? { ...m, ...p } : m)));
-    clear(Object.keys(p).map((k) => `m${key}.${k}`));
+    // "Give at least one rate" shows on the hourly box, so any rate clears it.
+    const keys = Object.keys(p);
+    clear([...keys, ...(keys.some((k) => k.startsWith("rate")) ? ["rateHour"] : [])].map((k) => `m${key}.${k}`));
   };
 
   function validate() {
@@ -210,9 +234,10 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, initialLang, this
         if (models.length > 0) need("model");
         if (m.company && (models.length === 0 || m.model === OTHER)) need("modelOther");
       }
-      const r = rupees(m.rate);
-      if (!(r >= 1 && r <= 1_000_000)) e[`m${m.key}.rate`] = "errRate";
-      for (const k of ["year", "rateUnit", "diesel", "operator", "travel"] as const) need(k);
+      const given = RATES.filter(([k]) => m[k].trim());
+      if (given.length === 0) e[`m${m.key}.rateHour`] = "errRate";
+      for (const [k] of given) if (!(rupees(m[k]) >= 1 && rupees(m[k]) <= 1_000_000)) e[`m${m.key}.${k}`] = "errAmount";
+      for (const k of ["year", "diesel", "operator", "travel"] as const) need(k);
     }
     if (!consent) e.consent = "errRequired";
     return e;
@@ -242,7 +267,7 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, initialLang, this
             company: m.company === OTHER ? m.companyOther : m.company,
             model: m.model && m.model !== OTHER ? m.model : m.modelOther,
             year: m.year === "unknown" ? null : Number(m.year),
-            rate: rupees(m.rate), rateUnit: m.rateUnit, minHire: m.minHire, diesel: m.diesel,
+            ...Object.fromEntries(RATES.map(([k]) => [k, m[k].trim() ? rupees(m[k]) : null])), minHire: m.minHire, diesel: m.diesel,
             operator: m.operator === "yes", travel: m.travel, transportCharge: m.transportCharge,
           })),
         }),

@@ -1,6 +1,6 @@
 import { sql } from "./db";
 import {
-  DIESEL, MAX_MACHINES, OLDEST_YEAR, OTHER, RATE_UNITS, TRAVEL, districts, indianMobile, isLang, machines, type Lang,
+  DIESEL, MAX_MACHINES, OLDEST_YEAR, OTHER, TRAVEL, districts, indianMobile, isLang, machines, type Lang,
 } from "@/content/yanthram/owner-form";
 
 // Machine owners who register through a client's public web form.
@@ -19,7 +19,7 @@ export class FormError extends Error {
 
 interface MachineInput {
   typeCode: string; typeOther: string | null; company: string | null; model: string | null; year: number | null;
-  rate: number; rateUnit: string; minHire: string | null; diesel: string; operator: boolean; travel: string; transportCharge: string | null;
+  rateHour: number | null; rateDay: number | null; rateTrip: number | null; minHire: string | null; diesel: string; operator: boolean; travel: string; transportCharge: string | null;
 }
 export interface OwnerInput {
   submissionId: string; name: string; waId: string; altPhone: string | null; district: string; place: string; language: Lang; machines: MachineInput[];
@@ -70,8 +70,12 @@ export function parseOwnerForm(body: unknown): OwnerInput {
       const asksCompany = Boolean(machines.find((x) => x.code === typeCode)?.companies);
       const year = m.year == null ? null : Number(m.year);
       if (year !== null && (!Number.isInteger(year) || year < OLDEST_YEAR || year > new Date().getFullYear() + 1)) throw new FormError("Bad value: year");
-      const rate = Number(m.rate);
-      if (!Number.isFinite(rate) || rate < 1 || rate > 1_000_000) throw new FormError("Bad value: rate");
+      const [rateHour, rateDay, rateTrip] = [m.rateHour, m.rateDay, m.rateTrip].map((v) => {
+        if (v == null) return null;
+        if (typeof v !== "number" || !(v >= 1 && v <= 1_000_000)) throw new FormError("Bad value: rate");
+        return v;
+      });
+      if (rateHour === null && rateDay === null && rateTrip === null) throw new FormError("Missing: rate");
       if (typeof m.operator !== "boolean") throw new FormError("Bad value: operator");
       return {
         typeCode,
@@ -79,8 +83,9 @@ export function parseOwnerForm(body: unknown): OwnerInput {
         company: asksCompany ? text(m.company, "company", 60) : null,
         model: asksCompany ? text(m.model, "model", 60) : null,
         year,
-        rate,
-        rateUnit: oneOf(m.rateUnit, RATE_UNITS, "rateUnit"),
+        rateHour,
+        rateDay,
+        rateTrip,
         minHire: optional(m.minHire, "minHire", 60),
         diesel: oneOf(m.diesel, DIESEL, "diesel"),
         operator: m.operator,
@@ -111,8 +116,8 @@ export async function saveOwner(wabaId: string, o: OwnerInput) {
     }
     for (const [i, m] of o.machines.entries()) {
       await tx`
-        INSERT INTO owner_machines (owner_id, submission_id, position, submitted_name, type_code, type_other, company, model, year, rate, rate_unit, min_hire, diesel, operator, travel, transport_charge)
-        VALUES (${owner.id}, ${o.submissionId}, ${i}, ${o.name}, ${m.typeCode}, ${m.typeOther}, ${m.company}, ${m.model}, ${m.year}, ${m.rate}, ${m.rateUnit}, ${m.minHire}, ${m.diesel}, ${m.operator}, ${m.travel}, ${m.transportCharge})
+        INSERT INTO owner_machines (owner_id, submission_id, position, submitted_name, type_code, type_other, company, model, year, rate_hour, rate_day, rate_trip, min_hire, diesel, operator, travel, transport_charge)
+        VALUES (${owner.id}, ${o.submissionId}, ${i}, ${o.name}, ${m.typeCode}, ${m.typeOther}, ${m.company}, ${m.model}, ${m.year}, ${m.rateHour}, ${m.rateDay}, ${m.rateTrip}, ${m.minHire}, ${m.diesel}, ${m.operator}, ${m.travel}, ${m.transportCharge})
         ON CONFLICT (submission_id, position) DO NOTHING`;
     }
   });
@@ -123,7 +128,7 @@ export interface OwnerRow {
 }
 export interface OwnerMachineRow {
   id: number; owner_id: number; submitted_name: string; type_code: string; type_other: string | null; company: string | null; model: string | null; year: number | null;
-  rate: string; rate_unit: string; min_hire: string | null; diesel: string; operator: boolean; travel: string; transport_charge: string | null; created_at: Date;
+  rate_hour: string | null; rate_day: string | null; rate_trip: string | null; min_hire: string | null; diesel: string; operator: boolean; travel: string; transport_charge: string | null; created_at: Date;
 }
 
 /** Newest activity first, those waiting for a check on top. Null when the tables are not there yet. */
