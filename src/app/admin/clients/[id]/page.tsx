@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireAdminPage } from "@/lib/server/auth";
 import { getClient, listPhoneNumbers } from "@/lib/server/tenants";
 import { sql } from "@/lib/server/db";
+import { ownerForms } from "@/content/yanthram/owner-form";
 import { AutoRepliesPanel, PartnerButton, SendForm, SyncButton, TemplatesPanel } from "../../ui";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +36,9 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
         <Link href="/admin" className="text-sm text-brand-700 hover:underline">← All clients</Link>
         <h1 className="mt-2 text-3xl font-bold text-ink-900">{client.name}</h1>
         <p className="mt-1 font-mono text-xs text-ink-500">WABA {client.waba_id}{client.meta_business_id ? ` · Business ${client.meta_business_id}` : ""}</p>
+        {Object.values(ownerForms).some((f) => f.wabaId === client.waba_id) && (
+          <Link href={`/admin/clients/${id}/owners`} className="mt-3 inline-block font-semibold text-brand-700 hover:underline">Machine owners →</Link>
+        )}
         <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-ink-700">
           <span className="font-semibold">Access token:</span>
           {client.is_partner ? (

@@ -1,0 +1,31 @@
+import { ownerForms } from "@/content/yanthram/owner-form";
+import { FormError, isMissingTable, parseOwnerForm, saveOwner } from "@/lib/server/owners";
+
+export const runtime = "nodejs";
+
+/** Public: a machine owner sends the registration form. */
+export async function POST(request: Request, ctx: { params: Promise<{ client: string }> }) {
+  const { client } = await ctx.params;
+  const form = Object.hasOwn(ownerForms, client) ? ownerForms[client] : null;
+  if (!form) return Response.json({ error: "Unknown form" }, { status: 404 });
+
+  const raw = await request.text();
+  if (raw.length > 30_000) return Response.json({ error: "Too large" }, { status: 413 });
+  let body: Record<string, unknown>;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return Response.json({ error: "Invalid request" }, { status: 400 });
+  }
+  // Honeypot: people never see this field. Pretend success, save nothing.
+  if (body?.website) return Response.json({ ok: true });
+
+  try {
+    await saveOwner(form.wabaId, parseOwnerForm(body));
+    return Response.json({ ok: true });
+  } catch (e) {
+    if (e instanceof FormError) return Response.json({ error: e.message }, { status: e.status });
+    console.error("[owner-form] save failed", isMissingTable(e) ? "database tables missing: run db/schema.sql" : (e as Error).message);
+    return Response.json({ error: "Could not save" }, { status: 500 });
+  }
+}

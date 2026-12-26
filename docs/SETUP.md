@@ -137,3 +137,10 @@ signup, and using that token from then on.
 `cp .env.example .env.local`, fill it in, `npm run dev`. Signature checks are skipped only when
 `META_APP_SECRET` is unset **and** not in production. To receive real webhooks locally use a tunnel
 (e.g. `npx cloudflared tunnel --url http://localhost:3000`), or just test on a Vercel preview.
+
+## Machine owner form (Yanthram)
+
+- Public form: `/forms/yanthram/owner` (`?lang=ml|en|hi|ta|kn` picks the language). It saves to `machine_owners` and `owner_machines`.
+- Run `db/schema.sql` once before using it (Neon → SQL Editor, or `npm run db:migrate`). Until then the form shows "Could not send".
+- Check owners at `/admin/clients/<id>/owners`. The WhatsApp number is typed by the owner, not proven, so contact them before approving. A repeat registration for a number only adds machines.
+- The machine list is `src/content/yanthram/machines.json`; wording, districts and settings are in `owner-form.ts` beside it. Never change a machine's `code`: saved machines refer to it.

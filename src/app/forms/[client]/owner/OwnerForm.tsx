@@ -1,0 +1,336 @@
+"use client";
+
+import { useId, useRef, useState } from "react";
+import {
+  LANGS, LANG_NAMES, MAX_MACHINES, OLDEST_YEAR, OTHER, categories, districts, indianMobile, machines, strings, type Lang, type Strings,
+} from "@/content/yanthram/owner-form";
+
+interface MachineState {
+  key: number; category: string; typeCode: string; typeOther: string; company: string; companyOther: string; model: string; modelOther: string; year: string;
+  rate: string; rateUnit: string; minHire: string; diesel: string; operator: string; travel: string; transportCharge: string;
+}
+const blank = (key: number): MachineState => ({
+  key, category: "", typeCode: "", typeOther: "", company: "", companyOther: "", model: "", modelOther: "", year: "",
+  rate: "", rateUnit: "", minHire: "", diesel: "", operator: "", travel: "", transportCharge: "",
+});
+
+const box = "mt-1 block min-h-12 w-full rounded-xl border bg-white px-3 py-2 text-base text-[#161616] outline-none focus:border-[#161616] focus:ring-2 focus:ring-[#F5B800]";
+const border = (err?: string) => (err ? "border-red-600" : "border-[#c9c4ba]");
+const label = "block text-base font-semibold text-[#161616]";
+
+type Errors = Record<string, string>;
+
+function Err({ id, text }: { id: string; text?: string }) {
+  return text ? <p id={id} className="mt-1 text-sm font-medium text-red-700">{text}</p> : null;
+}
+
+function Input({ t, name, title, value, onChange, error, hint, optional, ...rest }: {
+  t: Strings; name: string; title: string; value: string; onChange: (v: string) => void; error?: string; hint?: string; optional?: boolean;
+} & Pick<React.InputHTMLAttributes<HTMLInputElement>, "inputMode" | "autoComplete" | "maxLength" | "type">) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className={label}>{title}{optional && <span className="font-normal text-[#524F4A]"> ({t.optional})</span>}</label>
+      <input id={id} data-field={name} className={`${box} ${border(error)}`} value={value} onChange={(e) => onChange(e.target.value)} placeholder={hint} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-e` : undefined} {...rest} />
+      <Err id={`${id}-e`} text={error} />
+    </div>
+  );
+}
+
+function Select({ t, name, title, value, onChange, error, options }: {
+  t: Strings; name: string; title: string; value: string; onChange: (v: string) => void; error?: string; options: { value: string; label: string }[];
+}) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className={label}>{title}</label>
+      <select id={id} data-field={name} className={`${box} ${border(error)}`} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-e` : undefined}>
+        <option value="">{t.choose}</option>
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+      <Err id={`${id}-e`} text={error} />
+    </div>
+  );
+}
+
+function Choice({ name, title, value, onChange, error, options }: {
+  name: string; title: string; value: string; onChange: (v: string) => void; error?: string; options: { value: string; label: string }[];
+}) {
+  const id = useId();
+  return (
+    <fieldset aria-describedby={error ? `${id}-e` : undefined}>
+      <legend className={label}>{title}</legend>
+      <div className="mt-1 flex flex-wrap gap-2">
+        {options.map((o, i) => (
+          <label key={o.value} className={`flex min-h-12 cursor-pointer items-center rounded-xl border px-4 text-base focus-within:ring-2 focus-within:ring-[#161616] ${value === o.value ? "border-[#161616] bg-[#F5B800] font-semibold" : `${border(error)} bg-white`}`}>
+            <input type="radio" name={id} data-field={i === 0 ? name : undefined} className="sr-only" checked={value === o.value} onChange={() => onChange(o.value)} />
+            {o.label}
+          </label>
+        ))}
+      </div>
+      <Err id={`${id}-e`} text={error} />
+    </fieldset>
+  );
+}
+
+function search(q: string) {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  return machines
+    .map((m) => ({ m, hay: `${Object.values(m.name).join(" ")} ${m.alt ?? ""}`.toLowerCase() }))
+    .filter(({ hay }) => words.every((w) => hay.includes(w)))
+    .slice(0, 8)
+    .map(({ m }) => m);
+}
+
+function MachineFields({ t, lang, m, prefix, errors, set, thisYear }: {
+  t: Strings; lang: Lang; m: MachineState; prefix: string; errors: Errors; set: (p: Partial<MachineState>) => void; thisYear: number;
+}) {
+  const [q, setQ] = useState("");
+  const searchId = useId();
+  const type = machines.find((x) => x.code === m.typeCode);
+  const company = type?.companies?.find((c) => c.name === m.company);
+  const results = q.trim() ? search(q) : [];
+  const pick = (typeCode: string) => {
+    setQ("");
+    set({ typeCode, category: machines.find((x) => x.code === typeCode)?.category ?? "", typeOther: "", company: "", companyOther: "", model: "", modelOther: "" });
+  };
+  const e = (k: string) => errors[`${prefix}${k}`];
+  const f = (k: string) => `${prefix}${k}`;
+  const other = { value: OTHER, label: t.other };
+
+  return (
+    <div className="space-y-5">
+      {m.typeCode ? (
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-[#161616] px-4 py-3 text-white">
+          <span className="font-semibold">{type ? type.name[lang] : t.otherMachine}</span>
+          <button type="button" className="min-h-10 shrink-0 rounded-lg px-3 text-sm font-semibold text-[#F5B800] underline" onClick={() => pick("")}>{t.change}</button>
+        </div>
+      ) : (
+        <>
+          <div>
+            <label htmlFor={searchId} className={label}>{t.search}</label>
+            <input id={searchId} data-field={f("typeCode")} type="search" autoComplete="off" className={`${box} ${border(e("typeCode"))}`} placeholder={t.searchHint} value={q} onChange={(ev) => setQ(ev.target.value)} aria-describedby={e("typeCode") ? `${searchId}-e` : undefined} />
+            <Err id={`${searchId}-e`} text={e("typeCode")} />
+            {results.length > 0 && (
+              <ul className="mt-2 divide-y divide-[#e6e1d6] overflow-hidden rounded-xl border border-[#c9c4ba] bg-white">
+                {results.map((x) => (
+                  <li key={x.code}><button type="button" className="block min-h-12 w-full px-4 py-2 text-left hover:bg-[#F7F4EE]" onClick={() => pick(x.code)}>{x.name[lang]}</button></li>
+                ))}
+              </ul>
+            )}
+            {q.trim() && results.length === 0 && <p className="mt-2 text-sm text-[#524F4A]">{t.noMatch}</p>}
+          </div>
+          <Select t={t} name={f("category")} title={t.category} value={m.category} onChange={(category) => (category === OTHER ? pick(OTHER) : set({ category }))}
+            options={[...categories.map((c) => ({ value: c.id, label: c.name[lang] })), { value: OTHER, label: t.otherMachine }]} />
+          {m.category && (
+            <Select t={t} name={f("type")} title={t.type} value="" onChange={pick}
+              options={[...machines.filter((x) => x.category === m.category).map((x) => ({ value: x.code, label: x.name[lang] })), { value: OTHER, label: t.otherMachine }]} />
+          )}
+        </>
+      )}
+
+      {m.typeCode === OTHER && <Input t={t} name={f("typeOther")} title={t.typeMachine} value={m.typeOther} onChange={(typeOther) => set({ typeOther })} error={e("typeOther")} maxLength={80} />}
+      {type?.companies && (
+        <>
+          <Select t={t} name={f("company")} title={t.company} value={m.company} onChange={(v) => set({ company: v, companyOther: "", model: "", modelOther: "" })} error={e("company")}
+            options={[...type.companies.map((c) => ({ value: c.name, label: c.name })), other]} />
+          {m.company === OTHER && <Input t={t} name={f("companyOther")} title={t.typeCompany} value={m.companyOther} onChange={(companyOther) => set({ companyOther })} error={e("companyOther")} maxLength={60} />}
+          {company && company.models.length > 0 && (
+            <Select t={t} name={f("model")} title={t.model} value={m.model} onChange={(model) => set({ model, modelOther: "" })} error={e("model")}
+              options={[...company.models.map((x) => ({ value: x, label: x })), other]} />
+          )}
+          {m.company && (!company || company.models.length === 0 || m.model === OTHER) && (
+            <Input t={t} name={f("modelOther")} title={t.typeModel} value={m.modelOther} onChange={(modelOther) => set({ modelOther })} error={e("modelOther")} maxLength={60} />
+          )}
+        </>
+      )}
+
+      {m.typeCode && (
+        <>
+          <Select t={t} name={f("year")} title={t.year} value={m.year} onChange={(year) => set({ year })} error={e("year")}
+            options={[{ value: "unknown", label: t.notSure }, ...Array.from({ length: thisYear - OLDEST_YEAR + 1 }, (_, i) => String(thisYear - i)).map((y) => ({ value: y, label: y }))]} />
+          <Input t={t} name={f("rate")} title={t.rate} value={m.rate} onChange={(rate) => set({ rate })} error={e("rate")} inputMode="numeric" maxLength={10} />
+          <Choice name={f("rateUnit")} title={t.per} value={m.rateUnit} onChange={(rateUnit) => set({ rateUnit })} error={e("rateUnit")}
+            options={[{ value: "hour", label: t.hour }, { value: "day", label: t.day }, { value: "trip", label: t.trip }]} />
+          <Input t={t} name={f("minHire")} title={t.minHire} optional hint={t.minHireHint} value={m.minHire} onChange={(minHire) => set({ minHire })} maxLength={60} />
+          <Choice name={f("diesel")} title={t.diesel} value={m.diesel} onChange={(diesel) => set({ diesel })} error={e("diesel")}
+            options={[{ value: "owner", label: t.owner }, { value: "customer", label: t.customer }]} />
+          <Choice name={f("operator")} title={t.operator} value={m.operator} onChange={(operator) => set({ operator })} error={e("operator")}
+            options={[{ value: "yes", label: t.yes }, { value: "no", label: t.no }]} />
+          <Choice name={f("travel")} title={t.travel} value={m.travel} onChange={(travel) => set({ travel })} error={e("travel")}
+            options={[{ value: "district", label: t.myDistrict }, { value: "nearby", label: t.nearby }, { value: "kerala", label: t.kerala }]} />
+          <Input t={t} name={f("transportCharge")} title={t.transport} optional hint={t.transportHint} value={m.transportCharge} onChange={(transportCharge) => set({ transportCharge })} maxLength={80} />
+        </>
+      )}
+    </div>
+  );
+}
+
+const rupees = (v: string) => Number(v.replace(/[₹,\s]/g, ""));
+
+export function OwnerForm({ slug, brand, whatsapp, privacyUrl, initialLang, thisYear }: {
+  slug: string; brand: string; whatsapp: string; privacyUrl: string; initialLang: Lang; thisYear: number;
+}) {
+  const [lang, setLang] = useState<Lang>(initialLang);
+  const t = strings[lang];
+  const [owner, setOwner] = useState({ name: "", whatsapp: "", altPhone: "", district: "", place: "" });
+  const [list, setList] = useState<MachineState[]>([blank(0)]);
+  const [consent, setConsent] = useState(false);
+  const [website, setWebsite] = useState("");
+  const [errors, setErrors] = useState<Record<string, keyof Strings>>({});
+  const [status, setStatus] = useState<"idle" | "sending" | "failed" | "done">("idle");
+  const nextKey = useRef(1);
+  const submissionId = useRef("");
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // Errors are kept as wording keys, so they follow a change of language.
+  const shown: Errors = Object.fromEntries(Object.entries(errors).map(([k, v]) => [k, t[v]]));
+  const clear = (keys: string[]) => setErrors((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !keys.includes(k))));
+  const setO = (p: Partial<typeof owner>) => { setOwner((x) => ({ ...x, ...p })); clear(Object.keys(p)); };
+  const setM = (key: number, p: Partial<MachineState>) => {
+    setList((x) => x.map((m) => (m.key === key ? { ...m, ...p } : m)));
+    clear(Object.keys(p).map((k) => `m${key}.${k}`));
+  };
+
+  function validate() {
+    const e: Record<string, keyof Strings> = {};
+    for (const k of ["name", "district", "place"] as const) if (!owner[k].trim()) e[k] = "errRequired";
+    if (!indianMobile(owner.whatsapp)) e.whatsapp = "errPhone";
+    if (owner.altPhone.trim() && !indianMobile(owner.altPhone)) e.altPhone = "errPhone";
+    for (const m of list) {
+      const need = (k: keyof MachineState) => { if (!String(m[k]).trim()) e[`m${m.key}.${k}`] = "errRequired"; };
+      need("typeCode");
+      if (!m.typeCode) continue;
+      if (m.typeCode === OTHER) need("typeOther");
+      const companies = machines.find((x) => x.code === m.typeCode)?.companies;
+      if (companies) {
+        need("company");
+        if (m.company === OTHER) need("companyOther");
+        const models = companies.find((c) => c.name === m.company)?.models ?? [];
+        if (models.length > 0) need("model");
+        if (m.company && (models.length === 0 || m.model === OTHER)) need("modelOther");
+      }
+      const r = rupees(m.rate);
+      if (!(r >= 1 && r <= 1_000_000)) e[`m${m.key}.rate`] = "errRate";
+      for (const k of ["year", "rateUnit", "diesel", "operator", "travel"] as const) need(k);
+    }
+    if (!consent) e.consent = "errRequired";
+    return e;
+  }
+
+  async function submit(ev: React.FormEvent) {
+    ev.preventDefault();
+    const e = validate();
+    setErrors(e);
+    if (Object.keys(e).length > 0) {
+      const first = [...(formRef.current?.querySelectorAll<HTMLElement>("[data-field]") ?? [])].find((el) => e[el.dataset.field ?? ""]);
+      first?.focus({ preventScroll: true });
+      (first?.closest("fieldset") ?? first)?.scrollIntoView({ block: "center" });
+      return;
+    }
+    setStatus("sending");
+    // The same id goes with every retry, so a form that did arrive is not saved twice.
+    submissionId.current ||= crypto.randomUUID();
+    try {
+      const res = await fetch(`/api/forms/${slug}/owner`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          submissionId: submissionId.current, language: lang, consent, website, ...owner,
+          machines: list.map((m) => ({
+            typeCode: m.typeCode, typeOther: m.typeOther,
+            company: m.company === OTHER ? m.companyOther : m.company,
+            model: m.model && m.model !== OTHER ? m.model : m.modelOther,
+            year: m.year === "unknown" ? null : Number(m.year),
+            rate: rupees(m.rate), rateUnit: m.rateUnit, minHire: m.minHire, diesel: m.diesel,
+            operator: m.operator === "yes", travel: m.travel, transportCharge: m.transportCharge,
+          })),
+        }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      setStatus("done");
+      window.scrollTo(0, 0);
+    } catch {
+      setStatus("failed");
+    }
+  }
+
+  return (
+    <div lang={lang} className="min-h-screen bg-[#F7F4EE] pb-16 text-[#161616]">
+      <header className="bg-[#161616] text-white">
+        <div className="mx-auto max-w-xl px-4 pb-6 pt-4">
+          <p className="text-lg font-bold text-[#F5B800]">{brand}</p>
+          <div role="group" aria-label="Language" className="mt-3 flex flex-wrap gap-2">
+            {LANGS.map((l) => (
+              <button key={l} type="button" lang={l} aria-pressed={l === lang} onClick={() => setLang(l)}
+                className={`min-h-10 rounded-lg px-3 text-sm font-semibold ${l === lang ? "bg-[#F5B800] text-[#161616]" : "bg-white/10 text-white"}`}>
+                {LANG_NAMES[l]}
+              </button>
+            ))}
+          </div>
+          {status !== "done" && (
+            <>
+              <h1 className="mt-5 text-2xl font-bold leading-snug">{t.title}</h1>
+              <p className="mt-1 text-base text-white/85">{t.intro}</p>
+            </>
+          )}
+        </div>
+      </header>
+
+      {status === "done" ? (
+        <div role="status" className="mx-auto max-w-xl px-4 pt-10">
+          <h1 className="text-2xl font-bold">✅ {t.doneTitle}</h1>
+          <p className="mt-3 text-lg">{t.doneText}</p>
+          <a href={`https://wa.me/${whatsapp}`} className="mt-6 inline-flex min-h-12 items-center rounded-xl bg-[#F5B800] px-6 font-bold text-[#161616]">{t.back}</a>
+        </div>
+      ) : (
+        <form ref={formRef} onSubmit={submit} noValidate className="mx-auto max-w-xl space-y-6 px-4 pt-6">
+          <section className="space-y-5 rounded-2xl border border-[#e0dace] bg-[#fdfcf9] p-4">
+            <h2 className="text-xl font-bold">{t.yourDetails}</h2>
+            <Input t={t} name="name" title={t.name} value={owner.name} onChange={(name) => setO({ name })} error={shown.name} autoComplete="name" maxLength={80} />
+            <Input t={t} name="whatsapp" title={t.whatsapp} value={owner.whatsapp} onChange={(v) => setO({ whatsapp: v })} error={shown.whatsapp} type="tel" inputMode="tel" autoComplete="tel" maxLength={20} />
+            <Input t={t} name="altPhone" title={t.altPhone} optional value={owner.altPhone} onChange={(altPhone) => setO({ altPhone })} error={shown.altPhone} type="tel" inputMode="tel" autoComplete="off" maxLength={20} />
+            <Select t={t} name="district" title={t.district} value={owner.district} onChange={(district) => setO({ district })} error={shown.district} options={districts.map((d) => ({ value: d.id, label: d.name[lang] }))} />
+            <Input t={t} name="place" title={t.place} value={owner.place} onChange={(place) => setO({ place })} error={shown.place} maxLength={80} />
+          </section>
+
+          {list.map((m, i) => (
+            <section key={m.key} className="space-y-5 rounded-2xl border border-[#e0dace] bg-[#fdfcf9] p-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-bold">{t.machine}{list.length > 1 ? ` ${i + 1}` : ""}</h2>
+                {list.length > 1 && <button type="button" className="min-h-10 px-2 text-sm font-semibold text-red-700 underline" onClick={() => setList((x) => x.filter((y) => y.key !== m.key))}>{t.remove}</button>}
+              </div>
+              <MachineFields t={t} lang={lang} m={m} prefix={`m${m.key}.`} errors={shown} set={(p) => setM(m.key, p)} thisYear={thisYear} />
+            </section>
+          ))}
+          {list.length < MAX_MACHINES && (
+            <button type="button" className="min-h-12 w-full rounded-xl border-2 border-dashed border-[#161616] px-4 font-semibold" onClick={() => { const key = nextKey.current++; setList((x) => [...x, blank(key)]); }}>
+              + {t.add}
+            </button>
+          )}
+
+          <div>
+            <label className="flex items-start gap-3 text-base">
+              <input type="checkbox" data-field="consent" className="mt-1 size-6 shrink-0 accent-[#161616]" checked={consent} onChange={(e) => { setConsent(e.target.checked); clear(["consent"]); }} aria-invalid={Boolean(shown.consent)} aria-describedby={shown.consent ? "consent-e" : undefined} />
+              <span>{t.consent}</span>
+            </label>
+            <a href={privacyUrl} target="_blank" rel="noopener" className="ml-9 inline-block py-1 text-sm font-semibold underline">{t.privacy}</a>
+            <Err id="consent-e" text={shown.consent} />
+          </div>
+
+          <div aria-hidden="true" className="absolute -left-[9999px]">
+            <label>Website<input tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} /></label>
+          </div>
+
+          <div role="alert">
+            {Object.keys(errors).length > 0 && <p className="font-medium text-red-700">{t.errCheck}</p>}
+            {status === "failed" && <p className="font-medium text-red-700">{t.errFailed}</p>}
+          </div>
+          <button disabled={status === "sending"} className="min-h-14 w-full rounded-xl bg-[#F5B800] px-4 text-lg font-bold text-[#161616] disabled:opacity-60">
+            {status === "sending" ? t.sending : t.submit}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}

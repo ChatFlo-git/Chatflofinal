@@ -89,3 +89,44 @@ CREATE TABLE IF NOT EXISTS webhook_events (
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS is_partner          BOOLEAN NOT NULL DEFAULT false; -- ChatFlo's own account: its token is the partner token
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS uses_partner_token  BOOLEAN NOT NULL DEFAULT false; -- send for this client with the partner token
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS token_expires_at    TIMESTAMPTZ;                    -- expiry of this client's own token (NULL = never/unknown)
+
+-- v3 (machine owners): owners who register through a client's web form
+-- (/forms/<client>/owner). Everything stays 'pending' until checked in /admin.
+CREATE TABLE IF NOT EXISTS machine_owners (
+  id         BIGSERIAL PRIMARY KEY,
+  client_id  BIGINT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+  wa_id      TEXT NOT NULL,                                 -- WhatsApp number as typed in the form, digits only (not proven)
+  name       TEXT NOT NULL,
+  alt_phone  TEXT,
+  district   TEXT NOT NULL,                                 -- district id, see src/content/yanthram/owner-form.ts
+  place      TEXT NOT NULL,
+  language   TEXT NOT NULL,                                 -- en | ml | hi | ta | kn
+  status     TEXT NOT NULL DEFAULT 'pending',               -- pending | approved | rejected
+  consent_at TIMESTAMPTZ NOT NULL,                          -- when they ticked the permission box
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (client_id, wa_id)
+);
+
+CREATE TABLE IF NOT EXISTS owner_machines (
+  id               BIGSERIAL PRIMARY KEY,
+  owner_id         BIGINT NOT NULL REFERENCES machine_owners(id) ON DELETE CASCADE,
+  submission_id    UUID NOT NULL,                           -- one per form sent, so a double tap is saved once
+  position         INT NOT NULL,
+  submitted_name   TEXT NOT NULL,                           -- name typed with this submission
+  type_code        TEXT NOT NULL,                           -- code from src/content/yanthram/machines.json, or 'other'
+  type_other       TEXT,
+  company          TEXT,
+  model            TEXT,
+  year             INT,
+  rate             NUMERIC(10,2) NOT NULL,                  -- INR
+  rate_unit        TEXT NOT NULL,                           -- hour | day | trip
+  min_hire         TEXT,
+  diesel           TEXT NOT NULL,                           -- owner | customer
+  operator         BOOLEAN NOT NULL,
+  travel           TEXT NOT NULL,                           -- district | nearby | kerala
+  transport_charge TEXT,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (submission_id, position)
+);
+CREATE INDEX IF NOT EXISTS owner_machines_owner_idx ON owner_machines(owner_id);
