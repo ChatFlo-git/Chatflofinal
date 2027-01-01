@@ -2,7 +2,8 @@ import { sql } from "./db";
 import { send, type OutgoingMessage } from "./messaging";
 import { sealNumber } from "./form-link";
 import { bookingStep, firstAfterResult, openBookingQuestion, startBooking } from "./booking";
-import { myMachines, nextOwnerQuestion, ownerPlace, setAvailable } from "./owner-setup";
+import { answerJob, openJobQuestion, pickMachine } from "./jobs";
+import { busyUntilQuestion, myMachines, nextOwnerQuestion, ownerPlace, setBusy } from "./owner-setup";
 import { isMissingTable } from "./owners";
 import { isLang, ownerForms, type Lang } from "@/content/yanthram/owner-form";
 import { asksForDeletion, asksForLanguage, chat, intendedRole, isGreeting, languageMenu, namedLanguage, switchesRole, type Role } from "@/content/yanthram/chat";
@@ -68,6 +69,17 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
   const [before] = await sql<State[]>`SELECT language, role FROM rental.chat_state WHERE contact_id = ${m.contactId}`;
   const say = (message: OutgoingMessage) => send({ clientId: m.clientId, phoneNumberId: m.phoneNumberId, to: m.from, message, sentBy: "auto_reply" });
 
+  // "Is your machine free?" can reach an owner who never chatted, so this comes before the language and role.
+  const job = tap === "job" ? /^(yes|no)-(\d{1,15})$/.exec(value) : null;
+  if (job) {
+    const r = await answerJob(m.clientId, Number(job[2]), job[1] === "yes", m.from);
+    if (r) {
+      await sql`UPDATE rental.chat_state SET language = COALESCE(language, ${r.lang}), role = COALESCE(role, 'owner'), updated_at = now() WHERE contact_id = ${m.contactId}`;
+      await say(r.message);
+      return true;
+    }
+  }
+
   if (asksForLanguage(text)) {
     await say(languageMessage());
     return true;
@@ -105,17 +117,29 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
     }
   }
   // An owner switching a machine between free and busy, or adding one.
-  if (tap === "busy" || tap === "free" || tap === "form") {
-    if (tap !== "form" && /^\d{1,15}$/.test(value)) await setAvailable(m.clientId, m.from, Number(value), tap === "free");
-    await say((tap === "form" ? null : await myMachines(m.clientId, m.from, now.language)) ?? (await ownerMessage(m, slug, now.language)));
+  if (tap === "busy" || tap === "free" || tap === "hold" || tap === "form") {
+    const [, id, until] = /^(\d{1,15})(?:-(open|\d{4}-\d\d-\d\d))?$/.exec(value) ?? [];
+    if (tap === "free" && id) await setBusy(m.clientId, m.from, Number(id), null);
+    if (tap === "hold" && id && until) await setBusy(m.clientId, m.from, Number(id), until);
+    const ask = tap === "busy" && id ? await busyUntilQuestion(m.clientId, m.from, Number(id), now.language) : null;
+    await say(ask ?? (tap === "form" ? null : await myMachines(m.clientId, m.from, now.language)) ?? (await ownerMessage(m, slug, now.language)));
     return true;
+  }
+  // A customer choosing one of the machines shown.
+  const pick = tap === "pick" ? /^(\d{1,15})-(\d{1,15})$/.exec(value) : null;
+  if (pick) {
+    const answer = await pickMachine(m.clientId, m.contactId, Number(pick[1]), Number(pick[2]), now.language);
+    if (answer) {
+      for (const message of answer) await say(message);
+      return true;
+    }
   }
   // A customer's tap or pin. What they type is looked at further down, after checking nobody is chatting with them.
   const booked = () => bookingStep(m.clientId, m.contactId, now.language!, { tap, value: value ?? "", pin: m.pin, text: m.replyId ? "" : (m.text ?? "") });
   if (now.role === "customer" && (m.pin || tap === "mc" || tap === "day")) {
     const answer = await booked();
     if (answer) {
-      await say(answer.message);
+      for (const message of answer.messages) await say(message);
       return true;
     }
   }
@@ -126,7 +150,7 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
       await say((await openBookingQuestion(m.contactId, now.language)) ?? { type: "text", text: chat[now.language].customer });
     } else {
       // "register" always opens the form, so another machine can be added; otherwise finish what is missing first.
-      const unfinished = typedRole ? null : await nextOwnerQuestion(m.clientId, m.from, now.language);
+      const unfinished = typedRole ? null : await openOwnerQuestion(m, now.language);
       const mine = unfinished || typedRole ? null : await myMachines(m.clientId, m.from, now.language);
       await say(unfinished ?? mine ?? (await ownerMessage(m, slug, now.language)));
     }
@@ -143,7 +167,7 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
     if (last.person) return false; // someone is answering them from /admin
     const answer = now.role === "customer" ? await booked() : null;
     if (answer) {
-      if (answer.moved || (await mayAsk(m.contactId, startOver))) await say(answer.message);
+      if (answer.moved || (await mayAsk(m.contactId, startOver))) for (const message of answer.messages) await say(message);
       return true;
     }
     if (last.asked || (now.role === "customer" && (await firstAfterResult(m.contactId)))) {
@@ -152,10 +176,14 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
     }
     if (last.thanked) return false; // still sending details
   }
-  const unfinished = now.role === "owner" && !greeting ? await nextOwnerQuestion(m.clientId, m.from, now.language) : null;
+  const unfinished = now.role === "owner" && !greeting ? await openOwnerQuestion(m, now.language) : null;
   if (await mayAsk(m.contactId, startOver)) await say(unfinished ?? roleMessage(now.language));
   return true;
 }
+
+/** What this owner still has to answer: a job first, then where a machine is kept. */
+const openOwnerQuestion = async (m: Incoming, lang: Lang) =>
+  (await openJobQuestion(m.clientId, m.from, lang)) ?? (await nextOwnerQuestion(m.clientId, m.from, lang));
 
 /** At most MAX_ASKS in a row, and once when several messages arrive together. */
 async function mayAsk(contactId: number, startOver: boolean) {

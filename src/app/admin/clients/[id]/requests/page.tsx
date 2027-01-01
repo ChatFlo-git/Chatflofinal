@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireAdminPage } from "@/lib/server/auth";
 import { listRequests, type NearbyMachine } from "@/lib/server/booking";
 import { machineLabel } from "@/lib/server/owner-setup";
+import { RequestButtons } from "../../../ui";
 import { getClient } from "@/lib/server/tenants";
 import { RADIUS_KM } from "@/content/yanthram/booking";
 import { machines, ownerForms } from "@/content/yanthram/owner-form";
@@ -14,6 +15,18 @@ const rates = (m: NearbyMachine) =>
     .filter(([v]) => v !== null)
     .map(([v, unit]) => `₹${Number(v).toLocaleString("en-IN")} per ${unit}`)
     .join(" · ");
+
+const STATUS: Record<string, string> = { new: "Open", confirmed: "Owner said yes", cancelled: "Cancelled" };
+const OFFER: Record<string, string> = { asked: "⏳ Waiting for the owner", yes: "✅ Owner said yes", no: "❌ Not free", replaced: "Customer chose another" };
+
+function Owner({ m }: { m: Pick<NearbyMachine, "owner_name" | "owner_wa" | "owner_phone"> }) {
+  return (
+    <span className="block text-ink-700">
+      {m.owner_name} · <a className="text-brand-700 underline" href={`https://wa.me/${m.owner_wa}`} target="_blank" rel="noopener">+{m.owner_wa}</a>
+      {m.owner_phone && <> · calls: <a className="underline" href={`tel:+${m.owner_phone}`}>+{m.owner_phone}</a></>}
+    </span>
+  );
+}
 
 export default async function RequestsPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdminPage();
@@ -27,7 +40,7 @@ export default async function RequestsPage({ params }: { params: Promise<{ id: s
       <div>
         <Link href={`/admin/clients/${id}`} className="text-sm text-brand-700 hover:underline">← {client.name}</Link>
         <h1 className="mt-2 text-3xl font-bold text-ink-900">Customer requests</h1>
-        <p className="mt-1 text-sm text-ink-600">Newest first. Under each one: free machines of approved owners within {RADIUS_KM} km of the site, as of now. Distances are in a straight line, so the road is longer.</p>
+        <p className="mt-1 text-sm text-ink-600">Newest first. When an owner says yes, the machine is busy on that day for everyone else. Free machines are those of approved owners within {RADIUS_KM} km of the site. Distances are in a straight line, so the road is longer.</p>
       </div>
       {!requests && <p className="rounded-xl bg-red-50 p-4 text-red-800">The database is not ready for requests yet. Run the new part of db/schema.sql in Neon, then reload this page.</p>}
       {requests?.length === 0 && <p className="text-ink-500">No requests yet.</p>}
@@ -36,7 +49,8 @@ export default async function RequestsPage({ params }: { params: Promise<{ id: s
           <li key={r.id} className="rounded-2xl border border-ink-200 p-5">
             <h2 className="text-lg font-bold text-ink-900">
               {machines.find((m) => m.code === r.type_code)?.name.en ?? `Other: ${r.machine_text}`} ·{" "}
-              {new Date(`${r.needed_on}T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" })}
+              {new Date(`${r.needed_on}T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" })}{" "}
+              <span className="ml-1 rounded-full bg-ink-100 px-2 py-0.5 text-xs font-semibold text-ink-700">{STATUS[r.status] ?? r.status}</span>
             </h2>
             <p className="text-sm text-ink-700">
               {r.name && `${r.name} · `}
@@ -44,19 +58,38 @@ export default async function RequestsPage({ params }: { params: Promise<{ id: s
               <a className="text-brand-700 underline" href={`https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}`} target="_blank" rel="noopener">📍 Open site on the map</a>
             </p>
             <p className="text-sm text-ink-600">Asked on {r.completed_at.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</p>
-            {r.nearby.length === 0 && <p className="mt-3 text-sm font-semibold text-red-700">No free machine within {RADIUS_KM} km.</p>}
-            <ul className="mt-3 divide-y divide-ink-100 text-sm">
+            {r.offers.length > 0 && (
+              <ul className="mt-3 divide-y divide-ink-100 text-sm">
+                {r.offers.map((f) => (
+                  <li key={f.offer_id} className="py-2">
+                    <span className="font-semibold text-ink-900">{OFFER[f.status] ?? f.status} · {machineLabel(f, "en")}</span>
+                    <Owner m={f} />
+                    <span className="block text-ink-600">Asked on {f.asked_at.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</span>
+                    {f.problem && <span className="block font-semibold text-red-700">{f.problem}</span>}
+                    {f.status === "asked" && r.status === "new" && (
+                      <RequestButtons clientId={id} buttons={[
+                        { label: "Owner said yes", body: { action: "yes", offerId: f.offer_id } },
+                        { label: "Owner said no", body: { action: "no", offerId: f.offer_id } },
+                      ]} />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {r.status === "new" && <h3 className="mt-3 text-sm font-semibold text-ink-900">{r.nearby.length ? "Free on that day" : `No other machine free within ${RADIUS_KM} km on that day.`}</h3>}
+            <ul className="divide-y divide-ink-100 text-sm">
               {r.nearby.map((m) => (
                 <li key={m.id} className="py-2">
                   <span className="font-semibold text-ink-900">{m.km.toFixed(1)} km · {machineLabel(m, "en")}{m.year && `, ${m.year}`}</span>
                   <span className="block text-ink-600">{rates(m)} · operator: {m.operator ? "yes" : "no"}</span>
-                  <span className="block text-ink-700">
-                    {m.owner_name} · <a className="text-brand-700 underline" href={`https://wa.me/${m.owner_wa}`} target="_blank" rel="noopener">+{m.owner_wa}</a>
-                    {m.owner_phone && <> · calls: <a className="underline" href={`tel:+${m.owner_phone}`}>+{m.owner_phone}</a></>}
-                  </span>
+                  <Owner m={m} />
+                  <RequestButtons clientId={id} buttons={[{ label: "Ask this owner", body: { action: "ask", requestId: r.id, machineId: m.id } }]} />
                 </li>
               ))}
             </ul>
+            {r.status !== "cancelled" && (
+              <RequestButtons clientId={id} buttons={[{ label: r.status === "confirmed" ? "Cancel booking" : "Close request", body: { action: "cancel", requestId: r.id }, confirm: "Close this? Nobody is messaged, so tell the customer and the owner yourself." }]} />
+            )}
           </li>
         ))}
       </ul>

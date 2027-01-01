@@ -508,7 +508,7 @@ export function OwnerStatusButtons({ clientId, ownerId, status }: { clientId: nu
   );
 }
 
-/** Sends the "You're approved" template to Meta for review, in every language. */
+/** Sends the approval and job templates to Meta for review, in every language. */
 export function OwnerTemplatesButton({ clientId }: { clientId: number }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -517,8 +517,8 @@ export function OwnerTemplatesButton({ clientId }: { clientId: number }) {
     setMsg(null);
     try {
       const r = await api(`/api/admin/clients/${clientId}/templates`, "POST", { owners: true });
-      const results = r.results as { language: string; ok: boolean; status?: string; error?: string }[];
-      setMsg({ ok: results.every((x) => x.ok), text: results.map((x) => `${x.language}: ${x.ok ? x.status : x.error}`).join(" · ") });
+      const results = r.results as { name: string; language: string; ok: boolean; status?: string; error?: string }[];
+      setMsg({ ok: results.every((x) => x.ok), text: results.map((x) => `${x.name} ${x.language}: ${x.ok ? x.status : x.error}`).join(" · ") });
     } catch (err) {
       setMsg({ ok: false, text: (err as Error).message });
     } finally {
@@ -527,7 +527,58 @@ export function OwnerTemplatesButton({ clientId }: { clientId: number }) {
   }
   return (
     <div>
-      <button className={btnGhost} disabled={busy} onClick={() => void create()}>Send approval templates to Meta</button>
+      <button className={btnGhost} disabled={busy} onClick={() => void create()}>Send owner templates to Meta</button>
+      <Msg m={msg} />
+    </div>
+  );
+}
+
+/** One button (or several) that post to an admin API, show the outcome and reload the page. */
+function useAction(url: string) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function run(body: unknown) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await api(url, "POST", body);
+      setMsg(r.problem ? { ok: false, text: r.problem } : { ok: true, text: "Saved." });
+      router.refresh();
+    } catch (err) {
+      setMsg({ ok: false, text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { busy, msg, run };
+}
+
+/** Busy until a day, busy with no end date, or free. */
+export function MachineBusy({ clientId, machineId, isBusy }: { clientId: number; machineId: number; isBusy: boolean }) {
+  const { busy, msg, run } = useAction(`/api/admin/clients/${clientId}/owners`);
+  const [day, setDay] = useState("");
+  return (
+    <div className="mt-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {isBusy && <button className={btnGhost} disabled={busy} onClick={() => run({ machineId, busyUntil: null })}>Mark free</button>}
+        <input type="date" aria-label="Busy until" className="rounded-lg border border-ink-200 px-3 py-1.5 text-sm" value={day} onChange={(e) => setDay(e.target.value)} />
+        <button className={btnGhost} disabled={busy} onClick={() => run({ machineId, busyUntil: day || "open" })}>{day ? "Busy until this day" : "Busy, no end date"}</button>
+      </div>
+      <Msg m={msg} />
+    </div>
+  );
+}
+
+export function RequestButtons({ clientId, buttons }: { clientId: number; buttons: { label: string; body: Record<string, unknown>; confirm?: string }[] }) {
+  const { busy, msg, run } = useAction(`/api/admin/clients/${clientId}/requests`);
+  return (
+    <div className="mt-2">
+      <div className="flex flex-wrap gap-2">
+        {buttons.map((b) => (
+          <button key={b.label} className={btnGhost} disabled={busy} onClick={() => { if (!b.confirm || confirm(b.confirm)) void run(b.body); }}>{b.label}</button>
+        ))}
+      </div>
       <Msg m={msg} />
     </div>
   );

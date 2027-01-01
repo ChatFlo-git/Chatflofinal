@@ -1,6 +1,7 @@
 import { adminGuard } from "@/lib/server/auth";
 import { getClient, getClientToken } from "@/lib/server/tenants";
 import { createTemplate, deleteTemplate, listTemplates, type NewTemplate } from "@/lib/server/graph";
+import { jobTemplates } from "@/lib/server/jobs";
 import { ownerTemplates } from "@/lib/server/owners";
 import { starterTemplates } from "@/lib/server/starter-templates";
 import { ownerForms } from "@/content/yanthram/owner-form";
@@ -49,7 +50,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   if (b.owners && !Object.values(ownerForms).some((f) => f.wabaId === c.client.waba_id)) return Response.json({ error: "Not for this client" }, { status: 400 });
   if (b.starter || b.owners) {
     const results = [];
-    for (const t of b.owners ? ownerTemplates : starterTemplates) {
+    for (const t of b.owners ? [...ownerTemplates, ...jobTemplates] : starterTemplates) {
       try {
         const r = await createTemplate(c.client.waba_id, c.token, t);
         results.push({ name: t.name, language: t.language, ok: true, status: r.status, category: r.category });
