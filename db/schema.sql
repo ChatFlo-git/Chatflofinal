@@ -160,3 +160,25 @@ CREATE TABLE IF NOT EXISTS rental.chat_state (
 ALTER TABLE rental.owner_machines ADD COLUMN IF NOT EXISTS lat        DOUBLE PRECISION;
 ALTER TABLE rental.owner_machines ADD COLUMN IF NOT EXISTS lng        DOUBLE PRECISION;
 ALTER TABLE rental.owner_machines ADD COLUMN IF NOT EXISTS located_at TIMESTAMPTZ;
+
+-- Owners switch each machine between free and busy on WhatsApp; customers only see free ones.
+ALTER TABLE rental.owner_machines ADD COLUMN IF NOT EXISTS available BOOLEAN NOT NULL DEFAULT true;
+
+-- What a customer wants to book. 'draft' while the chat is still asking; the next question is whatever is still empty.
+CREATE TABLE IF NOT EXISTS rental.requests (
+  id           BIGSERIAL PRIMARY KEY,
+  client_id    BIGINT NOT NULL REFERENCES public.clients(id) ON DELETE CASCADE,
+  contact_id   BIGINT NOT NULL REFERENCES public.contacts(id) ON DELETE CASCADE,
+  status       TEXT NOT NULL DEFAULT 'draft',               -- draft | new
+  type_code    TEXT,                                        -- code from machines.json, or 'other'
+  machine_text TEXT,                                        -- what they typed, when it is not one clear machine
+  needed_on    DATE,
+  lat          DOUBLE PRECISION,
+  lng          DOUBLE PRECISION,
+  followed_up  BOOLEAN NOT NULL DEFAULT false,              -- their first message after the result was answered
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  completed_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS requests_one_draft_idx ON rental.requests(contact_id) WHERE status = 'draft';
+CREATE INDEX IF NOT EXISTS requests_client_idx ON rental.requests(client_id, completed_at DESC);

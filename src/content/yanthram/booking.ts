@@ -1,0 +1,213 @@
+import { machines, OTHER, type Lang, type Machine } from "./owner-form";
+
+// Booking a machine on WhatsApp: wording, the short machine list, and finding a machine by name.
+// Meta's limits: button and list button titles 20 characters, list rows 24 (checked when this loads).
+
+export const RADIUS_KM = 20;
+
+/** The list customers see first. WhatsApp shows 10 rows at most, the last one is "other". */
+const popular = ["backhoe-loader", "crawler-excavator", "mini-excavator", "tipper-taurus", "vibratory-road-roller", "hydra-crane", "self-loading-concrete-mixer", "tractor-trolley", "portable-air-compressor"];
+
+interface BookingText {
+  whichMachine: string;
+  machineButton: string;
+  other: string;
+  otherHint: string;
+  typeName: string;
+  didYouMean: string;
+  noneOfThese: string;
+  when: string;
+  dateButton: string;
+  today: string;
+  tomorrow: string;
+  where: string;
+  /** {n}, {km}, {machine}, {date} are filled in. */
+  found: string;
+  none: string;
+  next: string;
+  away: string;
+  perHour: string;
+  perDay: string;
+  perTrip: string;
+  withOperator: string;
+  withoutOperator: string;
+}
+
+export const booking: Record<Lang, BookingText> = {
+  en: {
+    whichMachine: "🚜 Which machine do you need?\n\nChoose from the list, or type its name.",
+    machineButton: "See machines",
+    other: "Other machine",
+    otherHint: "Type the name",
+    typeName: "Please type the name of the machine you need.",
+    didYouMean: "Which one do you mean?",
+    noneOfThese: "None of these",
+    when: "📅 When do you need it?\n\nFor a later date, type it like 25/01.",
+    dateButton: "Choose the date",
+    today: "Today",
+    tomorrow: "Tomorrow",
+    where: "📍 Where is the site?\n\nTap the button below and send the location. If you are somewhere else now, pick the site on the map.",
+    found: "✅ {machine}, {date}\n\nAvailable within {km} km of your site: {n}",
+    none: "✅ {machine}, {date}\n\nNo machine is available within {km} km of your site right now. We'll look for one and message you here.",
+    next: "We'll check with the owner and message you here. You pay the owner directly.",
+    away: "about {km} km away",
+    perHour: "per hour",
+    perDay: "per day",
+    perTrip: "per trip",
+    withOperator: "With operator",
+    withoutOperator: "Without operator",
+  },
+  ml: {
+    whichMachine: "🚜 ഏത് മെഷീൻ വേണം?\n\nലിസ്റ്റിൽ നിന്ന് തിരഞ്ഞെടുക്കൂ, അല്ലെങ്കിൽ പേര് എഴുതൂ.",
+    machineButton: "മെഷീൻ കാണുക",
+    other: "മറ്റ് മെഷീൻ",
+    otherHint: "പേര് എഴുതൂ",
+    typeName: "വേണ്ട മെഷീന്റെ പേര് എഴുതൂ.",
+    didYouMean: "ഇതിൽ ഏതാണ് വേണ്ടത്?",
+    noneOfThese: "ഇതൊന്നുമല്ല",
+    when: "📅 എന്നാണ് വേണ്ടത്?\n\nപിന്നീടുള്ള തീയതി ആണെങ്കിൽ 25/01 എന്ന പോലെ എഴുതൂ.",
+    dateButton: "തീയതി",
+    today: "ഇന്ന്",
+    tomorrow: "നാളെ",
+    where: "📍 സൈറ്റ് എവിടെയാണ്?\n\nതാഴെയുള്ള ബട്ടൺ അമർത്തി ലൊക്കേഷൻ അയയ്ക്കൂ. നിങ്ങൾ ഇപ്പോൾ മറ്റൊരിടത്താണെങ്കിൽ, മാപ്പിൽ സൈറ്റ് തിരഞ്ഞെടുക്കൂ.",
+    found: "✅ {machine}, {date}\n\nസൈറ്റിന്റെ {km} കിലോമീറ്ററിനുള്ളിൽ ലഭ്യമായത്: {n}",
+    none: "✅ {machine}, {date}\n\nസൈറ്റിന്റെ {km} കിലോമീറ്ററിനുള്ളിൽ ഇപ്പോൾ മെഷീൻ ലഭ്യമല്ല. ഞങ്ങൾ അന്വേഷിച്ച് ഇവിടെ അറിയിക്കാം.",
+    next: "ഉടമയോട് ചോദിച്ച് ഞങ്ങൾ ഇവിടെ അറിയിക്കാം. പണം നേരിട്ട് ഉടമയ്ക്ക് നൽകിയാൽ മതി.",
+    away: "ഏകദേശം {km} കി.മീ. ദൂരം",
+    perHour: "മണിക്കൂറിന്",
+    perDay: "ദിവസത്തിന്",
+    perTrip: "ട്രിപ്പിന്",
+    withOperator: "ഓപ്പറേറ്റർ ഉണ്ട്",
+    withoutOperator: "ഓപ്പറേറ്റർ ഇല്ല",
+  },
+  hi: {
+    whichMachine: "🚜 आपको कौन सी मशीन चाहिए?\n\nलिस्ट से चुनें, या मशीन का नाम लिखें।",
+    machineButton: "मशीनें देखें",
+    other: "अन्य मशीन",
+    otherHint: "नाम लिखें",
+    typeName: "जो मशीन चाहिए उसका नाम लिखें।",
+    didYouMean: "इनमें से कौन सी?",
+    noneOfThese: "इनमें से कोई नहीं",
+    when: "📅 मशीन कब चाहिए?\n\nबाद की तारीख हो तो 25/01 की तरह लिखें।",
+    dateButton: "तारीख चुनें",
+    today: "आज",
+    tomorrow: "कल",
+    where: "📍 साइट कहाँ है?\n\nनीचे का बटन दबाकर लोकेशन भेजें। अगर आप अभी कहीं और हैं, तो मैप पर साइट चुनें।",
+    found: "✅ {machine}, {date}\n\nआपकी साइट के {km} किमी के अंदर उपलब्ध: {n}",
+    none: "✅ {machine}, {date}\n\nआपकी साइट के {km} किमी के अंदर अभी कोई मशीन उपलब्ध नहीं है। हम ढूँढकर आपको यहीं बताएँगे।",
+    next: "हम मालिक से पूछकर आपको यहीं बताएँगे। पैसे सीधे मालिक को देने हैं।",
+    away: "करीब {km} किमी दूर",
+    perHour: "प्रति घंटा",
+    perDay: "प्रति दिन",
+    perTrip: "प्रति ट्रिप",
+    withOperator: "ऑपरेटर के साथ",
+    withoutOperator: "बिना ऑपरेटर",
+  },
+  ta: {
+    whichMachine: "🚜 எந்த மெஷின் வேண்டும்?\n\nபட்டியலில் தேர்ந்தெடுங்கள், அல்லது பெயரை எழுதுங்கள்.",
+    machineButton: "மெஷின்கள்",
+    other: "மற்ற மெஷின்",
+    otherHint: "பெயரை எழுதுங்கள்",
+    typeName: "உங்களுக்கு வேண்டிய மெஷினின் பெயரை எழுதுங்கள்.",
+    didYouMean: "இதில் எது வேண்டும்?",
+    noneOfThese: "இவற்றில் எதுவும் இல்லை",
+    when: "📅 எப்போது வேண்டும்?\n\nபிந்தைய தேதி என்றால் 25/01 என்று எழுதுங்கள்.",
+    dateButton: "தேதி",
+    today: "இன்று",
+    tomorrow: "நாளை",
+    where: "📍 சைட் எங்கே உள்ளது?\n\nகீழே உள்ள பட்டனை அழுத்தி லொகேஷனை அனுப்புங்கள். நீங்கள் இப்போது வேறு இடத்தில் இருந்தால், மேப்பில் சைட்டைத் தேர்ந்தெடுங்கள்.",
+    found: "✅ {machine}, {date}\n\nஉங்கள் சைட்டிலிருந்து {km} கி.மீ.க்குள் கிடைப்பவை: {n}",
+    none: "✅ {machine}, {date}\n\nஉங்கள் சைட்டிலிருந்து {km} கி.மீ.க்குள் இப்போது மெஷின் இல்லை. நாங்கள் தேடி இங்கேயே தெரிவிக்கிறோம்.",
+    next: "உரிமையாளரிடம் கேட்டு இங்கேயே தெரிவிக்கிறோம். பணத்தை நேரடியாக உரிமையாளரிடம் கொடுக்கலாம்.",
+    away: "சுமார் {km} கி.மீ. தூரம்",
+    perHour: "மணிக்கு",
+    perDay: "நாளுக்கு",
+    perTrip: "ட்ரிப்புக்கு",
+    withOperator: "ஆபரேட்டருடன்",
+    withoutOperator: "ஆபரேட்டர் இல்லாமல்",
+  },
+  kn: {
+    whichMachine: "🚜 ಯಾವ ಮೆಷಿನ್ ಬೇಕು?\n\nಪಟ್ಟಿಯಿಂದ ಆಯ್ಕೆಮಾಡಿ, ಅಥವಾ ಹೆಸರು ಬರೆಯಿರಿ.",
+    machineButton: "ಮೆಷಿನ್ ನೋಡಿ",
+    other: "ಇತರೆ ಮೆಷಿನ್",
+    otherHint: "ಹೆಸರು ಬರೆಯಿರಿ",
+    typeName: "ನಿಮಗೆ ಬೇಕಾದ ಮೆಷಿನ್ ಹೆಸರು ಬರೆಯಿರಿ.",
+    didYouMean: "ಇವುಗಳಲ್ಲಿ ಯಾವುದು ಬೇಕು?",
+    noneOfThese: "ಇವುಗಳಲ್ಲಿ ಯಾವುದೂ ಅಲ್ಲ",
+    when: "📅 ಯಾವಾಗ ಬೇಕು?\n\nನಂತರದ ದಿನಾಂಕವಾದರೆ 25/01 ಎಂದು ಬರೆಯಿರಿ.",
+    dateButton: "ದಿನಾಂಕ",
+    today: "ಇಂದು",
+    tomorrow: "ನಾಳೆ",
+    where: "📍 ಸೈಟ್ ಎಲ್ಲಿದೆ?\n\nಕೆಳಗಿನ ಬಟನ್ ಒತ್ತಿ ಲೊಕೇಶನ್ ಕಳುಹಿಸಿ. ನೀವು ಈಗ ಬೇರೆ ಕಡೆ ಇದ್ದರೆ, ಮ್ಯಾಪ್‌ನಲ್ಲಿ ಸೈಟ್ ಆಯ್ಕೆಮಾಡಿ.",
+    found: "✅ {machine}, {date}\n\nನಿಮ್ಮ ಸೈಟ್‌ನಿಂದ {km} ಕಿ.ಮೀ. ಒಳಗೆ ಲಭ್ಯ: {n}",
+    none: "✅ {machine}, {date}\n\nನಿಮ್ಮ ಸೈಟ್‌ನಿಂದ {km} ಕಿ.ಮೀ. ಒಳಗೆ ಈಗ ಮೆಷಿನ್ ಲಭ್ಯವಿಲ್ಲ. ನಾವು ಹುಡುಕಿ ಇಲ್ಲಿಯೇ ತಿಳಿಸುತ್ತೇವೆ.",
+    next: "ಮಾಲೀಕರನ್ನು ಕೇಳಿ ಇಲ್ಲಿಯೇ ತಿಳಿಸುತ್ತೇವೆ. ಹಣವನ್ನು ನೇರವಾಗಿ ಮಾಲೀಕರಿಗೆ ಕೊಡಿ.",
+    away: "ಸುಮಾರು {km} ಕಿ.ಮೀ. ದೂರ",
+    perHour: "ಗಂಟೆಗೆ",
+    perDay: "ದಿನಕ್ಕೆ",
+    perTrip: "ಟ್ರಿಪ್‌ಗೆ",
+    withOperator: "ಆಪರೇಟರ್ ಜೊತೆ",
+    withoutOperator: "ಆಪರೇಟರ್ ಇಲ್ಲ",
+  },
+};
+
+/** Names too long for a list row in any sensible cut. */
+const shortNames: Record<string, Record<Lang, string>> = {
+  "self-loading-concrete-mixer": { en: "Concrete mixer (Ajax)", ml: "കോൺക്രീറ്റ് മിക്സർ", hi: "कंक्रीट मिक्सर (अजैक्स)", ta: "கான்கிரீட் மிக்சர்", kn: "ಕಾಂಕ್ರೀಟ್ ಮಿಕ್ಸರ್" },
+};
+
+/** Without the sizes in brackets: "Tipper / Taurus (6 / 10 / 12 wheel)" → "Tipper / Taurus". */
+export const plainName = (m: Machine, lang: Lang) => m.name[lang].replace(/\s*\([^)]*\)/g, "").trim();
+
+/** A list row: a title WhatsApp accepts, and the full name under it when it was cut. */
+function machineRow(m: Machine, lang: Lang) {
+  const full = plainName(m, lang);
+  const short = shortNames[m.code]?.[lang] ?? (full.length <= 24 ? full : full.split(" / ")[0]);
+  const title = short.length <= 24 ? short : `${short.slice(0, 23)}…`;
+  return { id: `mc:${m.code}`, title, ...(title === full ? {} : { description: full.slice(0, 72) }) };
+}
+
+export function popularRows(lang: Lang) {
+  const t = booking[lang];
+  return [...popular.map((c) => machineRow(machines.find((m) => m.code === c)!, lang)), { id: `mc:${OTHER}`, title: t.other, description: t.otherHint }];
+}
+export const matchRows = (found: Machine[], lang: Lang) => [...found.map((m) => machineRow(m, lang)), { id: "mc:asis", title: booking[lang].noneOfThese }];
+
+const clean = (s: string) => s.toLowerCase().replace(/[()[\],.!?&–—-]/g, " ").replace(/\s+/g, " ").trim();
+const named = machines.map((m) => ({
+  m,
+  names: [...Object.values(m.name), ...Object.values(m.name).flatMap((n) => n.replace(/\([^)]*\)/g, "").split("/")), ...(m.alt ?? "").split(",")].map(clean).filter((n) => n.length > 1),
+}));
+
+/** Say nothing about which machine. */
+const generic = new Set(["machine", "machines", "a", "the", "need", "മെഷീൻ", "मशीन", "மெஷின்", "ಮೆಷಿನ್", "വേണം", "चाहिए", "வேண்டும்", "ಬೇಕು"]);
+
+/** Machines meant by what someone typed, best first: the exact name, else names holding all the words, else a name inside the text. 9 at most. */
+export function findMachines(typed: string): Machine[] {
+  const q = clean(typed);
+  if (q.length < 3 || q.length > 80) return [];
+  const exact = named.filter((x) => x.names.includes(q));
+  if (exact.length) return exact.slice(0, 9).map((x) => x.m);
+  const words = q.split(" ").filter((w) => !generic.has(w));
+  if (!words.length) return [];
+  const holding = named.filter((x) => words.every((w) => x.names.some((n) => n.includes(w))));
+  if (holding.length) return holding.slice(0, 9).map((x) => x.m);
+  const inside = named
+    .map((x) => ({ m: x.m, size: Math.max(0, ...x.names.filter((n) => n.length > 2 && ` ${q} `.includes(` ${n} `)).map((n) => n.length)) }))
+    .filter((x) => x.size > 0);
+  const best = Math.max(0, ...inside.map((x) => x.size));
+  return inside.filter((x) => x.size === best).slice(0, 9).map((x) => x.m);
+}
+
+/** The website's "I need a <machine>" texts → the machines named, or none when it is not such a text. */
+const websiteTexts = [/^i need an? (.+)$/, /^എനിക്ക് ഒരു (.+) വേണം$/, /^मुझे (.+) चाहिए$/];
+export function machinesAskedFor(text: string): Machine[] {
+  const name = websiteTexts.map((r) => r.exec(text)?.[1]).find(Boolean);
+  return name ? findMachines(name) : [];
+}
+
+const tooLong = (Object.keys(booking) as Lang[]).flatMap((l) => [
+  ...[booking[l].machineButton, booking[l].dateButton].map((s) => [s, 20] as const),
+  ...[...popularRows(l).map((r) => r.title), booking[l].noneOfThese, booking[l].today, booking[l].tomorrow].map((s) => [s, 24] as const),
+]).filter(([s, max]) => s.length > max);
+if (tooLong.length) throw new Error(`Longer than WhatsApp allows: ${tooLong.map(([s]) => s).join(", ")}`);

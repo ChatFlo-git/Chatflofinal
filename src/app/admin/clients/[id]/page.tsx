@@ -37,7 +37,10 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
         <h1 className="mt-2 text-3xl font-bold text-ink-900">{client.name}</h1>
         <p className="mt-1 font-mono text-xs text-ink-500">WABA {client.waba_id}{client.meta_business_id ? ` · Business ${client.meta_business_id}` : ""}</p>
         {Object.values(ownerForms).some((f) => f.wabaId === client.waba_id) && (
-          <Link href={`/admin/clients/${id}/owners`} className="mt-3 inline-block font-semibold text-brand-700 hover:underline">Machine owners →</Link>
+          <p className="mt-3 flex flex-wrap gap-x-6 gap-y-2 font-semibold text-brand-700">
+            <Link href={`/admin/clients/${id}/requests`} className="hover:underline">Customer requests →</Link>
+            <Link href={`/admin/clients/${id}/owners`} className="hover:underline">Machine owners →</Link>
+          </p>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-ink-700">
           <span className="font-semibold">Access token:</span>

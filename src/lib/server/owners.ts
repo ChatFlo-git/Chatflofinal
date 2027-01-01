@@ -172,7 +172,7 @@ export interface OwnerRow {
 export interface OwnerMachineRow {
   id: number; owner_id: number; submitted_name: string; type_code: string; type_other: string | null; company: string | null; model: string | null; year: number | null;
   rate_hour: string | null; rate_day: string | null; rate_trip: string | null; operator: boolean; travel: string; transport_charge: string | null; created_at: Date;
-  lat?: number | null; lng?: number | null;
+  lat?: number | null; lng?: number | null; available?: boolean;
 }
 
 /** Newest activity first, those waiting for a check on top. Null when the tables are not there yet. */

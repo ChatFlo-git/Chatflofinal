@@ -161,3 +161,7 @@ The pin shows on the Machine owners page. An owner who stops halfway gets the sa
 
 The form button in the chat carries the owner's number, sealed (`src/lib/server/form-link.ts`), for 24 hours, so it is not typed.
 The plain link `/forms/yanthram/owner` still asks for the number.
+
+A customer is asked for the machine, the date and the site, then sees free machines of approved owners within 20 km
+(`RADIUS_KM` and the wording: `src/content/yanthram/booking.ts`; the steps: `src/lib/server/booking.ts`). Owner names and numbers
+are never shown to customers, only on the Customer requests page. Owners switch a machine between free and busy from "I have a machine".
