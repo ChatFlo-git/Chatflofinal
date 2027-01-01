@@ -23,8 +23,9 @@ interface ChatText {
   roleQuestion: string;
   needMachine: string;
   ownMachine: string;
+  /** Only until the booking tables exist in the database; then src/content/yanthram/booking.ts asks step by step. */
   customer: string;
-  /** Sent once after the customer answers the message above. */
+  /** Sent once, for the first message after the booking steps are done. */
   customerReceived: string;
   owner: string;
   ownerRegistered: string;
@@ -36,8 +37,8 @@ interface ChatText {
 export const chat: Record<Lang, ChatText> = {
   en: {
     roleQuestion: "How can we help you?",
-    needMachine: "🚜 I need a machine",
-    ownMachine: "🔑 I own a machine",
+    needMachine: "🚜 Book a machine",
+    ownMachine: "🔑 I have a machine",
     customer:
       "Please send us:\n1. Which machine?\n2. What work?\n3. Site location (send a pin or the place name)\n4. Date, time, and for how many hours or days?\n\nWe'll check with machine owners and message you here. You pay the owner directly.",
     customerReceived: "Thank you, we got your message. We'll check with machine owners and reply here. If you have more details, send them here.",
@@ -48,7 +49,7 @@ export const chat: Record<Lang, ChatText> = {
   },
   ml: {
     roleQuestion: "ഞങ്ങൾ എങ്ങനെ സഹായിക്കണം?",
-    needMachine: "🚜 മെഷീൻ വേണം",
+    needMachine: "🚜 മെഷീൻ ബുക്ക്",
     ownMachine: "🔑 മെഷീൻ ഉണ്ട്",
     customer:
       "ഈ വിവരങ്ങൾ അയയ്ക്കൂ:\n1. ഏത് മെഷീൻ?\n2. എന്ത് ജോലി?\n3. സൈറ്റ് എവിടെ? (ലൊക്കേഷൻ പിൻ അല്ലെങ്കിൽ സ്ഥലപ്പേര്)\n4. തീയതി, സമയം, എത്ര മണിക്കൂർ അല്ലെങ്കിൽ ദിവസം?\n\nമെഷീൻ ഉടമകളോട് ചോദിച്ച് ഞങ്ങൾ ഇവിടെ അറിയിക്കാം. പണം നേരിട്ട് ഉടമയ്ക്ക് നൽകിയാൽ മതി.",
@@ -60,7 +61,7 @@ export const chat: Record<Lang, ChatText> = {
   },
   hi: {
     roleQuestion: "हम आपकी क्या मदद करें?",
-    needMachine: "🚜 मशीन चाहिए",
+    needMachine: "🚜 मशीन बुक करें",
     ownMachine: "🔑 मेरी मशीन है",
     customer:
       "कृपया ये जानकारी भेजें:\n1. कौन सी मशीन?\n2. क्या काम है?\n3. साइट कहाँ है? (लोकेशन पिन या जगह का नाम)\n4. तारीख, समय, और कितने घंटे या दिन?\n\nहम मशीन मालिकों से पूछकर आपको यहीं बताएँगे। पैसे सीधे मालिक को देने हैं।",
@@ -72,7 +73,7 @@ export const chat: Record<Lang, ChatText> = {
   },
   ta: {
     roleQuestion: "நாங்கள் எப்படி உதவலாம்?",
-    needMachine: "🚜 மெஷின் வேண்டும்",
+    needMachine: "🚜 மெஷின் புக்",
     ownMachine: "🔑 மெஷின் உள்ளது",
     customer:
       "இந்த விவரங்களை அனுப்புங்கள்:\n1. எந்த மெஷின்?\n2. என்ன வேலை?\n3. சைட் எங்கே? (லொகேஷன் பின் அல்லது இடத்தின் பெயர்)\n4. தேதி, நேரம், எத்தனை மணி நேரம் அல்லது நாட்கள்?\n\nமெஷின் உரிமையாளர்களிடம் கேட்டு இங்கேயே தெரிவிக்கிறோம். பணத்தை நேரடியாக உரிமையாளரிடம் கொடுக்கலாம்.",
@@ -84,7 +85,7 @@ export const chat: Record<Lang, ChatText> = {
   },
   kn: {
     roleQuestion: "ನಾವು ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?",
-    needMachine: "🚜 ಮೆಷಿನ್ ಬೇಕು",
+    needMachine: "🚜 ಮೆಷಿನ್ ಬುಕ್",
     ownMachine: "🔑 ಮೆಷಿನ್ ಇದೆ",
     customer:
       "ಈ ವಿವರಗಳನ್ನು ಕಳುಹಿಸಿ:\n1. ಯಾವ ಮೆಷಿನ್?\n2. ಏನು ಕೆಲಸ?\n3. ಸೈಟ್ ಎಲ್ಲಿದೆ? (ಲೊಕೇಶನ್ ಪಿನ್ ಅಥವಾ ಸ್ಥಳದ ಹೆಸರು)\n4. ದಿನಾಂಕ, ಸಮಯ, ಎಷ್ಟು ಗಂಟೆ ಅಥವಾ ದಿನ?\n\nಮೆಷಿನ್ ಮಾಲೀಕರನ್ನು ಕೇಳಿ ಇಲ್ಲಿಯೇ ತಿಳಿಸುತ್ತೇವೆ. ಹಣವನ್ನು ನೇರವಾಗಿ ಮಾಲೀಕರಿಗೆ ಕೊಡಿ.",

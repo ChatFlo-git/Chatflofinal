@@ -76,6 +76,7 @@ export default async function OwnersPage({ params }: { params: Promise<{ id: str
               {data.machines.filter((m) => m.owner_id === o.id).map((m) => (
                 <li key={m.id} className="py-2">
                   <span className="font-semibold text-ink-900">{describe(m)}</span>
+                  {m.available === false && <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">Busy</span>}
                   <span className="block text-ink-600">
                     {rates(m)} · operator: {m.operator ? "yes" : "no"} · goes to: {TRAVEL[m.travel]}
                     {m.transport_charge && ` · transport ${m.transport_charge}`}

@@ -1,14 +1,17 @@
 import { sql } from "./db";
 import { send, type OutgoingMessage } from "./messaging";
 import { sealNumber } from "./form-link";
-import { nextOwnerQuestion, ownerPlace } from "./owner-setup";
+import { bookingStep, firstAfterResult, openBookingQuestion, startBooking } from "./booking";
+import { myMachines, nextOwnerQuestion, ownerPlace, setAvailable } from "./owner-setup";
 import { isMissingTable } from "./owners";
 import { isLang, ownerForms, type Lang } from "@/content/yanthram/owner-form";
 import { asksForDeletion, asksForLanguage, chat, intendedRole, isGreeting, languageMenu, namedLanguage, switchesRole, type Role } from "@/content/yanthram/chat";
+import { machinesAskedFor } from "@/content/yanthram/booking";
 import { site } from "@/content/site";
 
 // Opening menu for rental clients on WhatsApp: language → customer or owner →
-// what to send us, or the registration form. After that a person takes over in /admin.
+// the booking steps (booking.ts), or the registration form and the owner's machines
+// (owner-setup.ts). After that a person takes over in /admin.
 
 // Menus without a single tap. Only there so that two robots cannot answer each other for ever.
 const MAX_ASKS = 30;
@@ -72,7 +75,8 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
 
   const language = tap === "lang" && isLang(value) ? value : namedLanguage(text);
   const tappedRole: Role | null = tap === "role" && (value === "customer" || value === "owner") ? value : null;
-  const typedRole = before.role ? switchesRole(text) : intendedRole(text);
+  const askedFor = m.replyId ? [] : machinesAskedFor(text); // the website's "I need a JCB"
+  const typedRole = askedFor.length ? "customer" : before.role ? switchesRole(text) : intendedRole(text);
   const wanted = tappedRole ?? (language ? null : typedRole);
   const now: State = { language: language ?? before.language, role: wanted ?? before.role };
   if (now.language !== before.language || now.role !== before.role) {
@@ -80,6 +84,9 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
       UPDATE rental.chat_state SET language = ${now.language}, role = ${now.role}, asks = 0, asked_at = NULL, updated_at = now()
       WHERE contact_id = ${m.contactId}`;
   }
+
+  // Started before the language question, so a machine named in the first message is not lost.
+  if (wanted === "customer") await startBooking(m.clientId, m.contactId, askedFor, text);
 
   if (!now.language) {
     if (await mayAsk(m.contactId, startOver)) await say(languageMessage());
@@ -97,14 +104,31 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
       return true;
     }
   }
+  // An owner switching a machine between free and busy, or adding one.
+  if (tap === "busy" || tap === "free" || tap === "form") {
+    if (tap !== "form" && /^\d{1,15}$/.test(value)) await setAvailable(m.clientId, m.from, Number(value), tap === "free");
+    await say((tap === "form" ? null : await myMachines(m.clientId, m.from, now.language)) ?? (await ownerMessage(m, slug, now.language)));
+    return true;
+  }
+  // A customer's tap or pin. What they type is looked at further down, after checking nobody is chatting with them.
+  const booked = () => bookingStep(m.clientId, m.contactId, now.language!, { tap, value: value ?? "", pin: m.pin, text: m.replyId ? "" : (m.text ?? "") });
+  if (now.role === "customer" && (m.pin || tap === "mc" || tap === "day")) {
+    const answer = await booked();
+    if (answer) {
+      await say(answer.message);
+      return true;
+    }
+  }
   // Both known. A tap, a change, a menu word or a website text gets the next step.
   if (language || tappedRole || now.role !== before.role || typedRole) {
     if (now.role === "customer") {
-      await say({ type: "text", text: chat[now.language].customer });
+      if (wanted !== "customer" && !(await openBookingQuestion(m.contactId, now.language))) await startBooking(m.clientId, m.contactId);
+      await say((await openBookingQuestion(m.contactId, now.language)) ?? { type: "text", text: chat[now.language].customer });
     } else {
       // "register" always opens the form, so another machine can be added; otherwise finish what is missing first.
       const unfinished = typedRole ? null : await nextOwnerQuestion(m.clientId, m.from, now.language);
-      await say(unfinished ?? (await ownerMessage(m, slug, now.language)));
+      const mine = unfinished || typedRole ? null : await myMachines(m.clientId, m.from, now.language);
+      await say(unfinished ?? mine ?? (await ownerMessage(m, slug, now.language)));
     }
     return true;
   }
@@ -117,7 +141,12 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
                AND max(created_at) > now() - interval '5 minutes', false) AS thanked
       FROM messages WHERE contact_id = ${m.contactId} AND direction = 'out' AND status <> 'failed' AND created_at > now() - interval '24 hours'`;
     if (last.person) return false; // someone is answering them from /admin
-    if (last.asked) {
+    const answer = now.role === "customer" ? await booked() : null;
+    if (answer) {
+      if (answer.moved || (await mayAsk(m.contactId, startOver))) await say(answer.message);
+      return true;
+    }
+    if (last.asked || (now.role === "customer" && (await firstAfterResult(m.contactId)))) {
       if (await mayAsk(m.contactId, startOver)) await say({ type: "text", text: chat[now.language].customerReceived });
       return true;
     }
@@ -158,14 +187,14 @@ function roleMessage(lang: Lang): OutgoingMessage {
   const t = chat[lang];
   return {
     type: "interactive",
-    summary: `${t.roleQuestion}\n[${t.needMachine}] [${t.ownMachine}]`,
+    summary: `${t.roleQuestion}\n[${t.ownMachine}] [${t.needMachine}]`,
     interactive: {
       type: "button",
       body: { text: t.roleQuestion },
       action: {
         buttons: [
-          { type: "reply", reply: { id: "role:customer", title: t.needMachine } },
           { type: "reply", reply: { id: "role:owner", title: t.ownMachine } },
+          { type: "reply", reply: { id: "role:customer", title: t.needMachine } },
         ],
       },
     },

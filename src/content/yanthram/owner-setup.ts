@@ -10,6 +10,12 @@ interface SetupText {
   samePlace: string;
   otherPlace: string;
   located: string;
+  /** The list where an owner switches machines between free and busy. */
+  mine: string;
+  mineButton: string;
+  free: string;
+  busy: string;
+  add: string;
 }
 
 export const setup: Record<Lang, SetupText> = {
@@ -19,6 +25,11 @@ export const setup: Record<Lang, SetupText> = {
     samePlace: "Same place",
     otherPlace: "Different place",
     located: "✅ Thank you, location saved. We'll message you here.",
+    mine: "Your machines. Tap one to change it between free and busy. Customers see only free machines.",
+    mineButton: "My machines",
+    free: "✅ Free. Tap to mark busy",
+    busy: "⛔ Busy. Tap to mark free",
+    add: "➕ Add a machine",
   },
   ml: {
     whereOne: "📍 ഈ മെഷീൻ എവിടെയാണ് ഉള്ളത്?\n\n{machines}\n\nതാഴെയുള്ള ബട്ടൺ അമർത്തി ലൊക്കേഷൻ അയയ്ക്കൂ. നിങ്ങൾ ഇപ്പോൾ മറ്റൊരിടത്താണെങ്കിൽ, മാപ്പിൽ ആ സ്ഥലം തിരഞ്ഞെടുക്കൂ.",
@@ -26,6 +37,11 @@ export const setup: Record<Lang, SetupText> = {
     samePlace: "അതേ സ്ഥലം",
     otherPlace: "മറ്റൊരു സ്ഥലം",
     located: "✅ നന്ദി, ലൊക്കേഷൻ കിട്ടി. ഞങ്ങൾ ഇവിടെ മെസ്സേജ് അയയ്ക്കാം.",
+    mine: "നിങ്ങളുടെ മെഷീനുകൾ. ഫ്രീ / ബിസി മാറ്റാൻ മെഷീൻ അമർത്തൂ. ഫ്രീ ആയ മെഷീനുകൾ മാത്രമേ കസ്റ്റമർ കാണൂ.",
+    mineButton: "എന്റെ മെഷീനുകൾ",
+    free: "✅ ഫ്രീ. ബിസി ആക്കാൻ അമർത്തൂ",
+    busy: "⛔ ബിസി. ഫ്രീ ആക്കാൻ അമർത്തൂ",
+    add: "➕ മെഷീൻ ചേർക്കുക",
   },
   hi: {
     whereOne: "📍 यह मशीन कहाँ रहती है?\n\n{machines}\n\nनीचे का बटन दबाकर लोकेशन भेजें। अगर आप अभी कहीं और हैं, तो मैप पर वह जगह चुनें।",
@@ -33,6 +49,11 @@ export const setup: Record<Lang, SetupText> = {
     samePlace: "वही जगह",
     otherPlace: "दूसरी जगह",
     located: "✅ धन्यवाद, लोकेशन मिल गई। हम आपको यहीं मैसेज करेंगे।",
+    mine: "आपकी मशीनें। फ्री / बिज़ी बदलने के लिए मशीन दबाएँ। ग्राहक को सिर्फ़ फ्री मशीनें दिखती हैं।",
+    mineButton: "मेरी मशीनें",
+    free: "✅ फ्री। बिज़ी करने के लिए दबाएँ",
+    busy: "⛔ बिज़ी। फ्री करने के लिए दबाएँ",
+    add: "➕ मशीन जोड़ें",
   },
   ta: {
     whereOne: "📍 இந்த மெஷின் எங்கே உள்ளது?\n\n{machines}\n\nகீழே உள்ள பட்டனை அழுத்தி லொகேஷனை அனுப்புங்கள். நீங்கள் இப்போது வேறு இடத்தில் இருந்தால், மேப்பில் அந்த இடத்தைத் தேர்ந்தெடுங்கள்.",
@@ -40,6 +61,11 @@ export const setup: Record<Lang, SetupText> = {
     samePlace: "அதே இடம்",
     otherPlace: "வேறு இடம்",
     located: "✅ நன்றி, லொகேஷன் கிடைத்தது. நாங்கள் இங்கேயே மெசேஜ் அனுப்புவோம்.",
+    mine: "உங்கள் மெஷின்கள். ஃப்ரீ / பிஸி மாற்ற மெஷினை அழுத்துங்கள். ஃப்ரீ மெஷின்கள் மட்டுமே வாடிக்கையாளருக்குத் தெரியும்.",
+    mineButton: "என் மெஷின்கள்",
+    free: "✅ ஃப்ரீ. பிஸி ஆக்க அழுத்துங்கள்",
+    busy: "⛔ பிஸி. ஃப்ரீ ஆக்க அழுத்துங்கள்",
+    add: "➕ மெஷின் சேர்க்க",
   },
   kn: {
     whereOne: "📍 ಈ ಮೆಷಿನ್ ಎಲ್ಲಿದೆ?\n\n{machines}\n\nಕೆಳಗಿನ ಬಟನ್ ಒತ್ತಿ ಲೊಕೇಶನ್ ಕಳುಹಿಸಿ. ನೀವು ಈಗ ಬೇರೆ ಕಡೆ ಇದ್ದರೆ, ಮ್ಯಾಪ್‌ನಲ್ಲಿ ಆ ಸ್ಥಳವನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
@@ -47,8 +73,13 @@ export const setup: Record<Lang, SetupText> = {
     samePlace: "ಅದೇ ಸ್ಥಳ",
     otherPlace: "ಬೇರೆ ಸ್ಥಳ",
     located: "✅ ಧನ್ಯವಾದ, ಲೊಕೇಶನ್ ಸಿಕ್ಕಿದೆ. ನಾವು ಇಲ್ಲಿಯೇ ಮೆಸೇಜ್ ಕಳುಹಿಸುತ್ತೇವೆ.",
+    mine: "ನಿಮ್ಮ ಮೆಷಿನ್‌ಗಳು. ಫ್ರೀ / ಬ್ಯುಸಿ ಬದಲಿಸಲು ಮೆಷಿನ್ ಒತ್ತಿ. ಗ್ರಾಹಕರಿಗೆ ಫ್ರೀ ಮೆಷಿನ್‌ಗಳು ಮಾತ್ರ ಕಾಣುತ್ತವೆ.",
+    mineButton: "ನನ್ನ ಮೆಷಿನ್‌ಗಳು",
+    free: "✅ ಫ್ರೀ. ಬ್ಯುಸಿ ಮಾಡಲು ಒತ್ತಿ",
+    busy: "⛔ ಬ್ಯುಸಿ. ಫ್ರೀ ಮಾಡಲು ಒತ್ತಿ",
+    add: "➕ ಮೆಷಿನ್ ಸೇರಿಸಿ",
   },
 };
 
-const tooLong = Object.values(setup).flatMap((t) => [t.samePlace, t.otherPlace]).filter((s) => s.length > 20);
+const tooLong = Object.values(setup).flatMap((t) => [t.samePlace, t.otherPlace, t.mineButton, t.add]).filter((s) => s.length > 20);
 if (tooLong.length) throw new Error(`Longer than WhatsApp allows: ${tooLong.join(", ")}`);

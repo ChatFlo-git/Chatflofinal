@@ -1,0 +1,65 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requireAdminPage } from "@/lib/server/auth";
+import { listRequests, type NearbyMachine } from "@/lib/server/booking";
+import { machineLabel } from "@/lib/server/owner-setup";
+import { getClient } from "@/lib/server/tenants";
+import { RADIUS_KM } from "@/content/yanthram/booking";
+import { machines, ownerForms } from "@/content/yanthram/owner-form";
+
+export const dynamic = "force-dynamic";
+
+const rates = (m: NearbyMachine) =>
+  ([[m.rate_hour, "hour"], [m.rate_day, "day"], [m.rate_trip, "trip"]] as const)
+    .filter(([v]) => v !== null)
+    .map(([v, unit]) => `₹${Number(v).toLocaleString("en-IN")} per ${unit}`)
+    .join(" · ");
+
+export default async function RequestsPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdminPage();
+  const id = Number((await params).id);
+  const client = Number.isInteger(id) ? await getClient(id) : null;
+  if (!client || !Object.values(ownerForms).some((f) => f.wabaId === client.waba_id)) notFound();
+  const requests = await listRequests(id);
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <Link href={`/admin/clients/${id}`} className="text-sm text-brand-700 hover:underline">← {client.name}</Link>
+        <h1 className="mt-2 text-3xl font-bold text-ink-900">Customer requests</h1>
+        <p className="mt-1 text-sm text-ink-600">Newest first. Under each one: free machines of approved owners within {RADIUS_KM} km of the site, as of now. Distances are in a straight line, so the road is longer.</p>
+      </div>
+      {!requests && <p className="rounded-xl bg-red-50 p-4 text-red-800">The database is not ready for requests yet. Run the new part of db/schema.sql in Neon, then reload this page.</p>}
+      {requests?.length === 0 && <p className="text-ink-500">No requests yet.</p>}
+      <ul className="space-y-4">
+        {requests?.map((r) => (
+          <li key={r.id} className="rounded-2xl border border-ink-200 p-5">
+            <h2 className="text-lg font-bold text-ink-900">
+              {machines.find((m) => m.code === r.type_code)?.name.en ?? `Other: ${r.machine_text}`} ·{" "}
+              {new Date(`${r.needed_on}T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" })}
+            </h2>
+            <p className="text-sm text-ink-700">
+              {r.name && `${r.name} · `}
+              <Link className="text-brand-700 underline" href={`/admin/clients/${id}/contacts/${r.contact_id}`}>+{r.wa_id}</Link> ·{" "}
+              <a className="text-brand-700 underline" href={`https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}`} target="_blank" rel="noopener">📍 Open site on the map</a>
+            </p>
+            <p className="text-sm text-ink-600">Asked on {r.completed_at.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</p>
+            {r.nearby.length === 0 && <p className="mt-3 text-sm font-semibold text-red-700">No free machine within {RADIUS_KM} km.</p>}
+            <ul className="mt-3 divide-y divide-ink-100 text-sm">
+              {r.nearby.map((m) => (
+                <li key={m.id} className="py-2">
+                  <span className="font-semibold text-ink-900">{m.km.toFixed(1)} km · {machineLabel(m, "en")}{m.year && `, ${m.year}`}</span>
+                  <span className="block text-ink-600">{rates(m)} · operator: {m.operator ? "yes" : "no"}</span>
+                  <span className="block text-ink-700">
+                    {m.owner_name} · <a className="text-brand-700 underline" href={`https://wa.me/${m.owner_wa}`} target="_blank" rel="noopener">+{m.owner_wa}</a>
+                    {m.owner_phone && <> · calls: <a className="underline" href={`tel:+${m.owner_phone}`}>+{m.owner_phone}</a></>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
