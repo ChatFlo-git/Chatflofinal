@@ -1,0 +1,87 @@
+import type { Lang } from "./owner-form";
+
+// Asking an owner whether a machine is free, and what both sides are told.
+// {machine}, {date} and {km} are filled in. Buttons: 20 characters at most (checked when this loads).
+
+interface JobText {
+  /** Also the job_request template: change it and Meta must approve it again. */
+  ask: string;
+  yes: string;
+  no: string;
+  ownerYes: string;
+  ownerNo: string;
+  closed: string;
+  customerAsked: string;
+  customerYes: string;
+  customerNo: string;
+  customerClosed: string;
+}
+
+export const jobs: Record<Lang, JobText> = {
+  en: {
+    ask: "🚜 New job request\n\nMachine: {machine}\nDate: {date}\nDistance from your machine: about {km} km\n\nIs this machine free on that day?",
+    yes: "✅ Yes, free",
+    no: "❌ No",
+    ownerYes: "✅ Thank you! We have kept your {machine} for this job on {date}. We'll message you the job details here.",
+    ownerNo: "Thank you for telling us. We'll message you when there is another job.",
+    closed: "This job is closed or already answered. If something has changed, please write to us here.",
+    customerAsked: "👍 We are asking the owner of the {machine} if it is free on {date}. We'll message you here.\n\nYou can also choose another machine from the list.",
+    customerYes: "✅ Good news! The {machine} is free on {date}, and we have kept it for you. We'll message you here to finish the booking.",
+    customerNo: "Sorry, the {machine} is not free on {date}.",
+    customerClosed: "This request is closed. To book again, send: machine",
+  },
+  ml: {
+    ask: "🚜 പുതിയ ജോലി\n\nമെഷീൻ: {machine}\nതീയതി: {date}\nനിങ്ങളുടെ മെഷീനിൽ നിന്ന് ദൂരം: ഏകദേശം {km} കി.മീ.\n\nഈ ദിവസം ഈ മെഷീൻ ഫ്രീ ആണോ?",
+    yes: "✅ അതെ, ഫ്രീ ആണ്",
+    no: "❌ അല്ല",
+    ownerYes: "✅ നന്ദി! {date}-ലെ ഈ ജോലിക്കായി നിങ്ങളുടെ {machine} മാറ്റിവെച്ചു. ജോലിയുടെ വിവരങ്ങൾ ഞങ്ങൾ ഇവിടെ അയയ്ക്കാം.",
+    ownerNo: "അറിയിച്ചതിന് നന്ദി. അടുത്ത ജോലി വരുമ്പോൾ ഞങ്ങൾ മെസ്സേജ് അയയ്ക്കാം.",
+    closed: "ഈ ജോലി കഴിഞ്ഞു, അല്ലെങ്കിൽ നേരത്തെ മറുപടി നൽകിയതാണ്. എന്തെങ്കിലും മാറ്റമുണ്ടെങ്കിൽ ഇവിടെ എഴുതൂ.",
+    customerAsked: "👍 {date}-ന് {machine} ഫ്രീ ആണോ എന്ന് ഞങ്ങൾ ഉടമയോട് ചോദിക്കുന്നു. മറുപടി ഇവിടെ അറിയിക്കാം.\n\nലിസ്റ്റിൽ നിന്ന് മറ്റൊരു മെഷീനും തിരഞ്ഞെടുക്കാം.",
+    customerYes: "✅ {date}-ന് {machine} ഫ്രീ ആണ്. നിങ്ങൾക്കായി മാറ്റിവെച്ചിട്ടുണ്ട്. ബുക്കിംഗ് പൂർത്തിയാക്കാൻ ഞങ്ങൾ ഇവിടെ മെസ്സേജ് അയയ്ക്കാം.",
+    customerNo: "ക്ഷമിക്കണം, {date}-ന് {machine} ഫ്രീ അല്ല.",
+    customerClosed: "ഈ ബുക്കിംഗ് അവസാനിച്ചു. വീണ്ടും ബുക്ക് ചെയ്യാൻ അയയ്ക്കൂ: machine",
+  },
+  hi: {
+    ask: "🚜 नया काम\n\nमशीन: {machine}\nतारीख: {date}\nआपकी मशीन से दूरी: करीब {km} किमी\n\nक्या उस दिन यह मशीन फ्री है?",
+    yes: "✅ हाँ, फ्री है",
+    no: "❌ नहीं",
+    ownerYes: "✅ धन्यवाद! {date} के इस काम के लिए आपकी {machine} रख ली गई है। काम की जानकारी हम यहीं भेजेंगे।",
+    ownerNo: "बताने के लिए धन्यवाद। अगला काम आने पर हम मैसेज करेंगे।",
+    closed: "यह काम बंद हो गया है या इसका जवाब पहले ही दिया जा चुका है। कुछ बदला हो तो यहीं लिखें।",
+    customerAsked: "👍 हम मालिक से पूछ रहे हैं कि {machine} {date} को फ्री है या नहीं। जवाब यहीं बताएँगे।\n\nआप लिस्ट से दूसरी मशीन भी चुन सकते हैं।",
+    customerYes: "✅ खुशखबरी! {machine} {date} को फ्री है और आपके लिए रख ली गई है। बुकिंग पूरी करने के लिए हम यहीं मैसेज करेंगे।",
+    customerNo: "माफ़ कीजिए, {machine} {date} को फ्री नहीं है।",
+    customerClosed: "यह रिक्वेस्ट बंद हो गई है। फिर से बुक करने के लिए भेजें: machine",
+  },
+  ta: {
+    ask: "🚜 புதிய வேலை\n\nமெஷின்: {machine}\nதேதி: {date}\nஉங்கள் மெஷினிலிருந்து தூரம்: சுமார் {km} கி.மீ.\n\nஅந்த நாளில் இந்த மெஷின் ஃப்ரீயா?",
+    yes: "✅ ஆம், ஃப்ரீ",
+    no: "❌ இல்லை",
+    ownerYes: "✅ நன்றி! {date} அன்று இந்த வேலைக்கு உங்கள் {machine} ஒதுக்கப்பட்டது. வேலை விவரங்களை இங்கேயே அனுப்புவோம்.",
+    ownerNo: "தெரிவித்ததற்கு நன்றி. அடுத்த வேலை வரும்போது மெசேஜ் அனுப்புவோம்.",
+    closed: "இந்த வேலை முடிந்துவிட்டது அல்லது ஏற்கனவே பதில் அளிக்கப்பட்டது. ஏதாவது மாறியிருந்தால் இங்கே எழுதுங்கள்.",
+    customerAsked: "👍 {date} அன்று {machine} ஃப்ரீயா என்று உரிமையாளரிடம் கேட்கிறோம். பதிலை இங்கேயே தெரிவிக்கிறோம்.\n\nபட்டியலில் வேறு மெஷினையும் தேர்ந்தெடுக்கலாம்.",
+    customerYes: "✅ நல்ல செய்தி! {date} அன்று {machine} ஃப்ரீ. உங்களுக்காக ஒதுக்கியுள்ளோம். புக்கிங்கை முடிக்க இங்கேயே மெசேஜ் அனுப்புவோம்.",
+    customerNo: "மன்னிக்கவும், {date} அன்று {machine} ஃப்ரீ இல்லை.",
+    customerClosed: "இந்தக் கோரிக்கை முடிந்துவிட்டது. மீண்டும் புக் செய்ய அனுப்புங்கள்: machine",
+  },
+  kn: {
+    ask: "🚜 ಹೊಸ ಕೆಲಸ\n\nಮೆಷಿನ್: {machine}\nದಿನಾಂಕ: {date}\nನಿಮ್ಮ ಮೆಷಿನ್‌ನಿಂದ ದೂರ: ಸುಮಾರು {km} ಕಿ.ಮೀ.\n\nಆ ದಿನ ಈ ಮೆಷಿನ್ ಫ್ರೀ ಇದೆಯೇ?",
+    yes: "✅ ಹೌದು, ಫ್ರೀ ಇದೆ",
+    no: "❌ ಇಲ್ಲ",
+    ownerYes: "✅ ಧನ್ಯವಾದ! {date} ರ ಈ ಕೆಲಸಕ್ಕೆ ನಿಮ್ಮ {machine} ಕಾಯ್ದಿರಿಸಲಾಗಿದೆ. ಕೆಲಸದ ವಿವರಗಳನ್ನು ಇಲ್ಲಿಯೇ ಕಳುಹಿಸುತ್ತೇವೆ.",
+    ownerNo: "ತಿಳಿಸಿದ್ದಕ್ಕೆ ಧನ್ಯವಾದ. ಮುಂದಿನ ಕೆಲಸ ಬಂದಾಗ ಮೆಸೇಜ್ ಕಳುಹಿಸುತ್ತೇವೆ.",
+    closed: "ಈ ಕೆಲಸ ಮುಗಿದಿದೆ ಅಥವಾ ಈಗಾಗಲೇ ಉತ್ತರಿಸಲಾಗಿದೆ. ಏನಾದರೂ ಬದಲಾಗಿದ್ದರೆ ಇಲ್ಲಿಯೇ ಬರೆಯಿರಿ.",
+    customerAsked: "👍 {date} ರಂದು {machine} ಫ್ರೀ ಇದೆಯೇ ಎಂದು ಮಾಲೀಕರನ್ನು ಕೇಳುತ್ತಿದ್ದೇವೆ. ಉತ್ತರವನ್ನು ಇಲ್ಲಿಯೇ ತಿಳಿಸುತ್ತೇವೆ.\n\nಪಟ್ಟಿಯಿಂದ ಬೇರೆ ಮೆಷಿನ್ ಕೂಡ ಆಯ್ಕೆ ಮಾಡಬಹುದು.",
+    customerYes: "✅ ಒಳ್ಳೆಯ ಸುದ್ದಿ! {date} ರಂದು {machine} ಫ್ರೀ ಇದೆ. ನಿಮಗಾಗಿ ಕಾಯ್ದಿರಿಸಿದ್ದೇವೆ. ಬುಕಿಂಗ್ ಮುಗಿಸಲು ಇಲ್ಲಿಯೇ ಮೆಸೇಜ್ ಕಳುಹಿಸುತ್ತೇವೆ.",
+    customerNo: "ಕ್ಷಮಿಸಿ, {date} ರಂದು {machine} ಫ್ರೀ ಇಲ್ಲ.",
+    customerClosed: "ಈ ವಿನಂತಿ ಮುಗಿದಿದೆ. ಮತ್ತೆ ಬುಕ್ ಮಾಡಲು ಕಳುಹಿಸಿ: machine",
+  },
+};
+
+export const fillJob = (text: string, v: { machine: string; date: string; km?: string }) =>
+  text.replace("{machine}", () => v.machine).replace("{date}", () => v.date).replace("{km}", () => v.km ?? "");
+
+const tooLong = Object.values(jobs).flatMap((t) => [t.yes, t.no]).filter((s) => s.length > 20);
+if (tooLong.length) throw new Error(`Longer than WhatsApp allows: ${tooLong.join(", ")}`);

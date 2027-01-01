@@ -182,3 +182,23 @@ CREATE TABLE IF NOT EXISTS rental.requests (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS requests_one_draft_idx ON rental.requests(contact_id) WHERE status = 'draft';
 CREATE INDEX IF NOT EXISTS requests_client_idx ON rental.requests(client_id, completed_at DESC);
+
+-- Busy until the end of this day, then free again by itself. available = false means busy with no end date.
+ALTER TABLE rental.owner_machines ADD COLUMN IF NOT EXISTS busy_until DATE;
+
+-- Request status is also 'confirmed' (the owner said yes: machine_id is busy on that day) or 'cancelled'.
+ALTER TABLE rental.requests ADD COLUMN IF NOT EXISTS machine_id BIGINT REFERENCES rental.owner_machines(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS requests_one_job_a_day_idx ON rental.requests(machine_id, needed_on) WHERE status = 'confirmed';
+
+-- One row per owner asked "is your machine free on that day?".
+CREATE TABLE IF NOT EXISTS rental.offers (
+  id          BIGSERIAL PRIMARY KEY,
+  request_id  BIGINT NOT NULL REFERENCES rental.requests(id) ON DELETE CASCADE,
+  machine_id  BIGINT NOT NULL REFERENCES rental.owner_machines(id) ON DELETE CASCADE,
+  status      TEXT NOT NULL DEFAULT 'asked',                -- asked | yes | no | replaced (customer chose another, or taken)
+  problem     TEXT,                                         -- why a WhatsApp message could not be sent, for /admin
+  asked_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  answered_at TIMESTAMPTZ,
+  UNIQUE (request_id, machine_id)
+);
+CREATE INDEX IF NOT EXISTS offers_machine_idx ON rental.offers(machine_id, status);

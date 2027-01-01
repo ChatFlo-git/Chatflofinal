@@ -29,6 +29,8 @@ export type OutgoingMessage =
       language: string;
       /** Values for {{1}}, {{2}}… in the template body. */
       bodyParams?: string[];
+      /** What each quick reply button sends back, in order. */
+      buttonPayloads?: string[];
     };
 
 const bodyOf = (m: OutgoingMessage) => (m.type === "text" ? m.text : m.type === "interactive" ? m.summary : (m.bodyParams ?? []).join(" | "));
@@ -66,8 +68,13 @@ export async function send(input: SendInput) {
           template: {
             name: m.templateName,
             language: { code: m.language },
-            ...(m.bodyParams?.length
-              ? { components: [{ type: "body", parameters: m.bodyParams.map((t) => ({ type: "text", text: t })) }] }
+            ...(m.bodyParams?.length || m.buttonPayloads?.length
+              ? {
+                  components: [
+                    ...(m.bodyParams?.length ? [{ type: "body", parameters: m.bodyParams.map((t) => ({ type: "text", text: t })) }] : []),
+                    ...(m.buttonPayloads ?? []).map((payload, i) => ({ type: "button", sub_type: "quick_reply", index: String(i), parameters: [{ type: "payload", payload }] })),
+                  ],
+                }
               : {}),
           },
         };

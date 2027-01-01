@@ -24,7 +24,8 @@ interface BookingText {
   /** {n}, {km}, {machine}, {date} are filled in. */
   found: string;
   none: string;
-  next: string;
+  choose: string;
+  chooseButton: string;
   away: string;
   perHour: string;
   perDay: string;
@@ -49,7 +50,8 @@ export const booking: Record<Lang, BookingText> = {
     where: "📍 Where is the site?\n\nTap the button below and send the location. If you are somewhere else now, pick the site on the map.",
     found: "✅ {machine}, {date}\n\nAvailable within {km} km of your site: {n}",
     none: "✅ {machine}, {date}\n\nNo machine is available within {km} km of your site right now. We'll look for one and message you here.",
-    next: "We'll check with the owner and message you here. You pay the owner directly.",
+    choose: "Which one do you want? We'll ask the owner if it is free.",
+    chooseButton: "Choose a machine",
     away: "about {km} km away",
     perHour: "per hour",
     perDay: "per day",
@@ -72,7 +74,8 @@ export const booking: Record<Lang, BookingText> = {
     where: "📍 സൈറ്റ് എവിടെയാണ്?\n\nതാഴെയുള്ള ബട്ടൺ അമർത്തി ലൊക്കേഷൻ അയയ്ക്കൂ. നിങ്ങൾ ഇപ്പോൾ മറ്റൊരിടത്താണെങ്കിൽ, മാപ്പിൽ സൈറ്റ് തിരഞ്ഞെടുക്കൂ.",
     found: "✅ {machine}, {date}\n\nസൈറ്റിന്റെ {km} കിലോമീറ്ററിനുള്ളിൽ ലഭ്യമായത്: {n}",
     none: "✅ {machine}, {date}\n\nസൈറ്റിന്റെ {km} കിലോമീറ്ററിനുള്ളിൽ ഇപ്പോൾ മെഷീൻ ലഭ്യമല്ല. ഞങ്ങൾ അന്വേഷിച്ച് ഇവിടെ അറിയിക്കാം.",
-    next: "ഉടമയോട് ചോദിച്ച് ഞങ്ങൾ ഇവിടെ അറിയിക്കാം. പണം നേരിട്ട് ഉടമയ്ക്ക് നൽകിയാൽ മതി.",
+    choose: "ഏതാണ് വേണ്ടത്? ഫ്രീ ആണോ എന്ന് ഞങ്ങൾ ഉടമയോട് ചോദിക്കാം.",
+    chooseButton: "തിരഞ്ഞെടുക്കൂ",
     away: "ഏകദേശം {km} കി.മീ. ദൂരം",
     perHour: "മണിക്കൂറിന്",
     perDay: "ദിവസത്തിന്",
@@ -95,7 +98,8 @@ export const booking: Record<Lang, BookingText> = {
     where: "📍 साइट कहाँ है?\n\nनीचे का बटन दबाकर लोकेशन भेजें। अगर आप अभी कहीं और हैं, तो मैप पर साइट चुनें।",
     found: "✅ {machine}, {date}\n\nआपकी साइट के {km} किमी के अंदर उपलब्ध: {n}",
     none: "✅ {machine}, {date}\n\nआपकी साइट के {km} किमी के अंदर अभी कोई मशीन उपलब्ध नहीं है। हम ढूँढकर आपको यहीं बताएँगे।",
-    next: "हम मालिक से पूछकर आपको यहीं बताएँगे। पैसे सीधे मालिक को देने हैं।",
+    choose: "आपको कौन सी चाहिए? हम मालिक से पूछेंगे कि वह फ्री है या नहीं।",
+    chooseButton: "मशीन चुनें",
     away: "करीब {km} किमी दूर",
     perHour: "प्रति घंटा",
     perDay: "प्रति दिन",
@@ -118,7 +122,8 @@ export const booking: Record<Lang, BookingText> = {
     where: "📍 சைட் எங்கே உள்ளது?\n\nகீழே உள்ள பட்டனை அழுத்தி லொகேஷனை அனுப்புங்கள். நீங்கள் இப்போது வேறு இடத்தில் இருந்தால், மேப்பில் சைட்டைத் தேர்ந்தெடுங்கள்.",
     found: "✅ {machine}, {date}\n\nஉங்கள் சைட்டிலிருந்து {km} கி.மீ.க்குள் கிடைப்பவை: {n}",
     none: "✅ {machine}, {date}\n\nஉங்கள் சைட்டிலிருந்து {km} கி.மீ.க்குள் இப்போது மெஷின் இல்லை. நாங்கள் தேடி இங்கேயே தெரிவிக்கிறோம்.",
-    next: "உரிமையாளரிடம் கேட்டு இங்கேயே தெரிவிக்கிறோம். பணத்தை நேரடியாக உரிமையாளரிடம் கொடுக்கலாம்.",
+    choose: "எது வேண்டும்? ஃப்ரீயா என்று உரிமையாளரிடம் கேட்கிறோம்.",
+    chooseButton: "தேர்ந்தெடுங்கள்",
     away: "சுமார் {km} கி.மீ. தூரம்",
     perHour: "மணிக்கு",
     perDay: "நாளுக்கு",
@@ -141,7 +146,8 @@ export const booking: Record<Lang, BookingText> = {
     where: "📍 ಸೈಟ್ ಎಲ್ಲಿದೆ?\n\nಕೆಳಗಿನ ಬಟನ್ ಒತ್ತಿ ಲೊಕೇಶನ್ ಕಳುಹಿಸಿ. ನೀವು ಈಗ ಬೇರೆ ಕಡೆ ಇದ್ದರೆ, ಮ್ಯಾಪ್‌ನಲ್ಲಿ ಸೈಟ್ ಆಯ್ಕೆಮಾಡಿ.",
     found: "✅ {machine}, {date}\n\nನಿಮ್ಮ ಸೈಟ್‌ನಿಂದ {km} ಕಿ.ಮೀ. ಒಳಗೆ ಲಭ್ಯ: {n}",
     none: "✅ {machine}, {date}\n\nನಿಮ್ಮ ಸೈಟ್‌ನಿಂದ {km} ಕಿ.ಮೀ. ಒಳಗೆ ಈಗ ಮೆಷಿನ್ ಲಭ್ಯವಿಲ್ಲ. ನಾವು ಹುಡುಕಿ ಇಲ್ಲಿಯೇ ತಿಳಿಸುತ್ತೇವೆ.",
-    next: "ಮಾಲೀಕರನ್ನು ಕೇಳಿ ಇಲ್ಲಿಯೇ ತಿಳಿಸುತ್ತೇವೆ. ಹಣವನ್ನು ನೇರವಾಗಿ ಮಾಲೀಕರಿಗೆ ಕೊಡಿ.",
+    choose: "ಯಾವುದು ಬೇಕು? ಫ್ರೀ ಇದೆಯೇ ಎಂದು ಮಾಲೀಕರನ್ನು ಕೇಳುತ್ತೇವೆ.",
+    chooseButton: "ಆಯ್ಕೆಮಾಡಿ",
     away: "ಸುಮಾರು {km} ಕಿ.ಮೀ. ದೂರ",
     perHour: "ಗಂಟೆಗೆ",
     perDay: "ದಿನಕ್ಕೆ",
@@ -207,7 +213,7 @@ export function machinesAskedFor(text: string): Machine[] {
 }
 
 const tooLong = (Object.keys(booking) as Lang[]).flatMap((l) => [
-  ...[booking[l].machineButton, booking[l].dateButton].map((s) => [s, 20] as const),
+  ...[booking[l].machineButton, booking[l].dateButton, booking[l].chooseButton].map((s) => [s, 20] as const),
   ...[...popularRows(l).map((r) => r.title), booking[l].noneOfThese, booking[l].today, booking[l].tomorrow].map((s) => [s, 24] as const),
 ]).filter(([s, max]) => s.length > max);
 if (tooLong.length) throw new Error(`Longer than WhatsApp allows: ${tooLong.map(([s]) => s).join(", ")}`);

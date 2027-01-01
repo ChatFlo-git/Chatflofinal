@@ -165,3 +165,7 @@ The plain link `/forms/yanthram/owner` still asks for the number.
 A customer is asked for the machine, the date and the site, then sees free machines of approved owners within 20 km
 (`RADIUS_KM` and the wording: `src/content/yanthram/booking.ts`; the steps: `src/lib/server/booking.ts`). Owner names and numbers
 are never shown to customers, only on the Customer requests page. Owners switch a machine between free and busy from "I have a machine".
+
+Availability: an owner marks a machine busy until a day (free again by itself) or with no end date. When a customer picks a machine, its owner is asked
+on WhatsApp (`src/lib/server/jobs.ts`, wording `src/content/yanthram/jobs.ts`); "yes" keeps it for that day. An owner who last wrote more than 24 hours ago
+gets the `job_request` template, which Meta must approve first; until then the Customer requests page says to call, and you can enter the answer there.

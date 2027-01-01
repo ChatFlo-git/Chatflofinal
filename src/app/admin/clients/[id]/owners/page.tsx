@@ -3,9 +3,11 @@ import { notFound } from "next/navigation";
 import { requireAdminPage } from "@/lib/server/auth";
 import { getClient } from "@/lib/server/tenants";
 import { listOwners, type OwnerMachineRow } from "@/lib/server/owners";
+import { dayIn } from "@/lib/server/days";
+import { jobs } from "@/content/yanthram/jobs";
 import { chat } from "@/content/yanthram/chat";
 import { LANGS, LANG_NAMES, districts, machines, ownerForms, strings } from "@/content/yanthram/owner-form";
-import { OwnerStatusButtons, OwnerTemplatesButton } from "../../../ui";
+import { MachineBusy, OwnerStatusButtons, OwnerTemplatesButton } from "../../../ui";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +24,13 @@ function rates(m: OwnerMachineRow) {
     .filter(([v]) => v !== null)
     .map(([v, unit]) => `₹${Number(v).toLocaleString("en-IN")} per ${unit}`)
     .join(" · ");
+}
+
+/** "Busy until 5 Jan", "Busy", or null when free today. Confirmed jobs are on the Customer requests page. */
+function busyText(m: OwnerMachineRow) {
+  if (m.available === false) return "Busy";
+  const until = m.busy_until?.toISOString().slice(0, 10);
+  return until && until >= dayIn(0) ? `Busy until ${m.busy_until!.toLocaleDateString("en-IN", { timeZone: "UTC", day: "numeric", month: "short" })}` : null;
 }
 
 export default async function OwnersPage({ params }: { params: Promise<{ id: string }> }) {
@@ -41,10 +50,10 @@ export default async function OwnersPage({ params }: { params: Promise<{ id: str
           Form: <a className="text-brand-700 underline" href={`/forms/${slug}/owner`} target="_blank">/forms/{slug}/owner</a>. The WhatsApp number is what the owner typed, so call or message them before you approve.
         </p>
         <details className="mt-3 rounded-xl border border-ink-200 p-4 text-sm text-ink-700">
-          <summary className="cursor-pointer font-semibold text-ink-900">Approval message</summary>
-          <p className="my-2">Approve sends this to the owner on WhatsApp. If they last wrote to you more than 24 hours ago, Meta must have approved it as a template first. Check the wording, then press the button once.</p>
+          <summary className="cursor-pointer font-semibold text-ink-900">Messages to owners</summary>
+          <p className="my-2">Approve sends the first message to the owner on WhatsApp. The second one asks them about a job. If an owner last wrote to you more than 24 hours ago, Meta must have approved these as templates first. Check the wording, then press the button once.</p>
           <ul className="my-3 space-y-3">
-            {LANGS.map((l) => <li key={l} lang={l} className="whitespace-pre-line rounded-lg bg-ink-100 p-3"><b>{LANG_NAMES[l]}</b>{"\n"}{chat[l].ownerApproved}</li>)}
+            {LANGS.map((l) => <li key={l} lang={l} className="whitespace-pre-line rounded-lg bg-ink-100 p-3"><b>{LANG_NAMES[l]}</b>{"\n"}{chat[l].ownerApproved}{"\n\n— — —\n\n"}{jobs[l].ask}{"\n\n"}[{jobs[l].yes}] [{jobs[l].no}]</li>)}
           </ul>
           <OwnerTemplatesButton clientId={id} />
         </details>
@@ -76,7 +85,7 @@ export default async function OwnersPage({ params }: { params: Promise<{ id: str
               {data.machines.filter((m) => m.owner_id === o.id).map((m) => (
                 <li key={m.id} className="py-2">
                   <span className="font-semibold text-ink-900">{describe(m)}</span>
-                  {m.available === false && <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">Busy</span>}
+                  {busyText(m) && <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">{busyText(m)}</span>}
                   <span className="block text-ink-600">
                     {rates(m)} · operator: {m.operator ? "yes" : "no"} · goes to: {TRAVEL[m.travel]}
                     {m.transport_charge && ` · transport ${m.transport_charge}`}
@@ -84,6 +93,7 @@ export default async function OwnersPage({ params }: { params: Promise<{ id: str
                   {m.lat != null && m.lng != null
                     ? <a className="text-brand-700 underline" href={`https://www.google.com/maps/search/?api=1&query=${m.lat},${m.lng}`} target="_blank" rel="noopener">📍 Open location on the map</a>
                     : <span className="text-red-700">No location yet</span>}
+                  <MachineBusy clientId={id} machineId={m.id} isBusy={!!busyText(m)} />
                   {m.submitted_name !== o.name && <span className="block text-red-700">Sent later under the name “{m.submitted_name}”</span>}
                 </li>
               ))}

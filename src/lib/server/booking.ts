@@ -1,6 +1,7 @@
 import { sql } from "./db";
+import { dayIn, showDay, usableDay } from "./days";
 import type { OutgoingMessage } from "./messaging";
-import { machineLabel, orNothing } from "./owner-setup";
+import { machineLabel, madeBy, orNothing } from "./owner-setup";
 import { booking, findMachines, matchRows, plainName, popularRows, RADIUS_KM } from "@/content/yanthram/booking";
 import { machines, OTHER, type Lang, type Machine } from "@/content/yanthram/owner-form";
 
@@ -23,7 +24,7 @@ export interface BookingInput {
   text: string;
 }
 /** `moved` is false when we only ask the same question again. */
-type Answer = { message: OutgoingMessage; moved: boolean };
+type Answer = { messages: OutgoingMessage[]; moved: boolean };
 
 const draftOf = async (contactId: number): Promise<Draft | null> => {
   const [d] = await sql<Draft[]>`
@@ -63,7 +64,7 @@ async function step(clientId: number, contactId: number, lang: Lang, i: BookingI
       UPDATE rental.requests SET type_code = ${x.type_code}, machine_text = ${x.machine_text}, needed_on = ${x.needed_on}::date, lat = ${x.lat}, lng = ${x.lng}, updated_at = now()
       WHERE id = ${x.id} AND status = 'draft'`;
     const open = question(x, lang);
-    return { message: open ?? (await finish(clientId, x, lang)), moved: true };
+    return { messages: open ? [open] : await finish(clientId, x, lang), moved: true };
   };
 
   if (i.tap === "mc") {
@@ -104,7 +105,7 @@ async function step(clientId: number, contactId: number, lang: Lang, i: BookingI
   return again(d, lang);
 }
 
-const again = (d: Draft, lang: Lang): Answer => ({ message: question(d, lang)!, moved: false });
+const again = (d: Draft, lang: Lang): Answer => ({ messages: [question(d, lang)!], moved: false });
 
 function question(d: Draft, lang: Lang): OutgoingMessage | null {
   const t = booking[lang];
@@ -128,16 +129,7 @@ function list(text: string, button: string, rows: { id: string; title: string; d
   };
 }
 
-// ---- Dates: always the day in India, as YYYY-MM-DD ----
-
-const DAY = 24 * 3600 * 1000;
-const dayIn = (days: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now() + days * DAY);
-
-/** A real day, not in the past and not more than a year ahead. */
-function usableDay(v: string) {
-  const d = new Date(`${v}T00:00:00Z`);
-  return /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v) && v >= dayIn(0) && v <= dayIn(365);
-}
+// ---- Dates ----
 
 /** "25/01", "25-1-27" or "25.01.2027". Without a year: the next such day. */
 function typedDay(text: string): string | null {
@@ -149,15 +141,12 @@ function typedDay(text: string): string | null {
   return years.map(at).find(usableDay) ?? null;
 }
 
-const showDay = (day: string, lang: Lang, weekday: boolean) =>
-  new Intl.DateTimeFormat(`${lang}-IN`, { timeZone: "UTC", day: "numeric", month: "short", ...(weekday ? { weekday: "short" } : {}) }).format(new Date(`${day}T00:00:00Z`));
-
 function dayRows(lang: Lang) {
   const t = booking[lang];
   return Array.from({ length: 10 }, (_, n) => {
     const day = dayIn(n);
     const word = n === 0 ? t.today : n === 1 ? t.tomorrow : null;
-    return { id: `day:${day}`, title: word ?? showDay(day, lang, true).slice(0, 24), ...(word ? { description: showDay(day, lang, true) } : {}) };
+    return { id: `day:${day}`, title: word ?? showDay(day, lang).slice(0, 24), ...(word ? { description: showDay(day, lang) } : {}) };
   });
 }
 
@@ -179,40 +168,66 @@ export interface NearbyMachine {
   owner_phone: string | null;
 }
 
-/** Free machines of approved owners within the radius, nearest first. Straight-line distance: the road is longer. */
-export const nearbyMachines = (clientId: number, typeCode: string, lat: number, lng: number) => sql<NearbyMachine[]>`
+/** What the search needs to know about a request. */
+export interface BookingRequest {
+  id: number;
+  type_code: string;
+  machine_text: string | null;
+  needed_on: string;
+  lat: number;
+  lng: number;
+}
+
+/** Free on that day: not switched to busy, not busy until then or later, and no confirmed job. */
+const freeOn = (day: string) => sql`
+  m.available AND (m.busy_until IS NULL OR m.busy_until < ${day}::date)
+  AND NOT EXISTS (SELECT 1 FROM rental.requests b WHERE b.machine_id = m.id AND b.needed_on = ${day}::date AND b.status = 'confirmed')`;
+
+/** Machines of approved owners within the radius, free on the day asked for, nearest first, without those whose owner said no. Straight-line distance: the road is longer. */
+export const nearbyMachines = (clientId: number, { id, type_code: typeCode, needed_on, lat, lng }: BookingRequest) => sql<NearbyMachine[]>`
   SELECT * FROM (
     SELECT m.id, m.type_code, m.company, m.model, m.year, m.rate_hour, m.rate_day, m.rate_trip, m.operator,
            o.name AS owner_name, o.wa_id AS owner_wa, o.alt_phone AS owner_phone,
            2 * 6371 * asin(least(1, sqrt(power(sin(radians(m.lat - ${lat}) / 2), 2)
              + cos(radians(${lat})) * cos(radians(m.lat)) * power(sin(radians(m.lng - ${lng}) / 2), 2)))) AS km
     FROM rental.owner_machines m JOIN rental.machine_owners o ON o.id = m.owner_id
-    WHERE o.client_id = ${clientId} AND o.status = 'approved' AND m.available AND m.located_at IS NOT NULL
+    WHERE o.client_id = ${clientId} AND o.status = 'approved' AND ${freeOn(needed_on)} AND m.located_at IS NOT NULL
       AND m.type_code = ${typeCode} AND m.type_code <> ${OTHER}
+      AND NOT EXISTS (SELECT 1 FROM rental.offers f WHERE f.request_id = ${id} AND f.machine_id = m.id AND f.status = 'no')
   ) near WHERE km <= ${RADIUS_KM} ORDER BY km, id LIMIT 10`;
 
-/** Saves the request and shows the free machines. Never the owner's name, number or exact place. */
-async function finish(clientId: number, d: Draft, lang: Lang): Promise<OutgoingMessage> {
+/** Saves the request and shows the free machines. */
+async function finish(clientId: number, d: Draft, lang: Lang): Promise<OutgoingMessage[]> {
   await sql`UPDATE rental.requests SET status = 'new', completed_at = now(), updated_at = now() WHERE id = ${d.id}`;
-  const t = booking[lang];
-  const found = await nearbyMachines(clientId, d.type_code!, d.lat!, d.lng!);
-  const machine = machines.find((m) => m.code === d.type_code);
-  const fill = (s: string) =>
-    s.replace("{machine}", () => (machine ? plainName(machine, lang) : d.machine_text ?? "")).replace("{date}", showDay(d.needed_on!, lang, true)).replace("{km}", String(RADIUS_KM)).replace("{n}", String(found.length));
-  if (!found.length) return { type: "text", text: fill(t.none) };
+  const r = d as BookingRequest; // nothing is empty any more
+  return nearbyMessages(r, await nearbyMachines(clientId, r), lang);
+}
 
-  const rows = found.map((m, n) => {
+/** The machines with a list to pick one from. Never the owner's name, number or exact place. */
+export function nearbyMessages(r: BookingRequest, found: NearbyMachine[], lang: Lang): OutgoingMessage[] {
+  const t = booking[lang];
+  const machine = machines.find((m) => m.code === r.type_code);
+  const fill = (s: string) =>
+    s.replace("{machine}", () => (machine ? plainName(machine, lang) : r.machine_text ?? "")).replace("{date}", showDay(r.needed_on, lang)).replace("{km}", String(RADIUS_KM)).replace("{n}", String(found.length));
+  if (!found.length) return [{ type: "text", text: fill(t.none) }];
+
+  const lines = found.map((m, n) => {
     const rates = ([[m.rate_hour, t.perHour], [m.rate_day, t.perDay], [m.rate_trip, t.perTrip]] as const)
       .filter(([v]) => v !== null)
       .map(([v, unit]) => `₹${Number(v).toLocaleString("en-IN")} ${unit}`);
-    return [
-      `*${n + 1}. ${machineLabel(m, lang)}${m.year ? `, ${m.year}` : ""}*`,
-      `📍 ${t.away.replace("{km}", String(Math.max(1, Math.round(m.km))))}`,
-      `💰 ${rates.join(" · ")}`,
-      `👷 ${m.operator ? t.withOperator : t.withoutOperator}`,
-    ].join("\n");
+    const away = t.away.replace("{km}", String(Math.max(1, Math.round(m.km))));
+    const title = `${n + 1}. ${madeBy(m) || machineLabel(m, lang)}`;
+    return {
+      text: [`*${n + 1}. ${machineLabel(m, lang)}${m.year ? `, ${m.year}` : ""}*`, `📍 ${away}`, `💰 ${rates.join(" · ")}`, `👷 ${m.operator ? t.withOperator : t.withoutOperator}`].join("\n"),
+      row: { id: `pick:${r.id}-${m.id}`, title: title.length <= 24 ? title : `${title.slice(0, 23)}…`, description: `${away} · ${rates[0]}`.slice(0, 72) },
+    };
   });
-  return { type: "text", text: [fill(t.found), ...rows, t.next].join("\n\n") };
+  const details = [fill(t.found), ...lines.map((l) => l.text)].join("\n\n");
+  const rows = lines.map((l) => l.row);
+  // A long list does not fit in one menu message.
+  return details.length + t.choose.length < 1000
+    ? [list(`${details}\n\n${t.choose}`, t.chooseButton, rows)]
+    : [{ type: "text", text: details }, list(t.choose, t.chooseButton, rows)];
 }
 
 /** True once: for the first message after the result was shown. */
@@ -223,28 +238,45 @@ export async function firstAfterResult(contactId: number) {
   return !!rows?.length;
 }
 
-export interface RequestRow {
-  id: number;
-  type_code: string;
-  machine_text: string | null;
-  needed_on: string;
-  lat: number;
-  lng: number;
+export interface RequestRow extends BookingRequest {
+  status: string;
   completed_at: Date;
   contact_id: number;
   wa_id: string;
   name: string | null;
+  /** Free near the site on that day, and not asked yet. */
   nearby: NearbyMachine[];
+  offers: OfferRow[];
+}
+export interface OfferRow extends Omit<NearbyMachine, "km"> {
+  request_id: number;
+  offer_id: number;
+  status: string;
+  problem: string | null;
+  asked_at: Date;
 }
 
-/** Newest 50 requests with what is free near each one now. Null when the tables are not there yet. */
+/** Newest 50 requests with the owners asked and what else is free near each one. Null when the tables are not there yet. */
 export const listRequests = (clientId: number) =>
   orNothing(
     (async () => {
-      const rows = await sql<Omit<RequestRow, "nearby">[]>`
-        SELECT r.id, r.type_code, r.machine_text, r.needed_on::text, r.lat, r.lng, r.completed_at, r.contact_id, c.wa_id, c.name
+      const rows = await sql<Omit<RequestRow, "nearby" | "offers">[]>`
+        SELECT r.id, r.status, r.type_code, r.machine_text, r.needed_on::text, r.lat, r.lng, r.completed_at, r.contact_id, c.wa_id, c.name
         FROM rental.requests r JOIN contacts c ON c.id = r.contact_id
-        WHERE r.client_id = ${clientId} AND r.status = 'new' ORDER BY r.completed_at DESC LIMIT 50`;
-      return Promise.all(rows.map(async (r) => ({ ...r, nearby: [...(await nearbyMachines(clientId, r.type_code, r.lat, r.lng))] })));
+        WHERE r.client_id = ${clientId} AND r.status <> 'draft' ORDER BY r.completed_at DESC LIMIT 50`;
+      const offers = rows.length
+        ? await sql<OfferRow[]>`
+            SELECT f.request_id, f.id AS offer_id, f.status, f.problem, f.asked_at, m.id, m.type_code, m.company, m.model, m.year, m.rate_hour, m.rate_day, m.rate_trip, m.operator,
+                   o.name AS owner_name, o.wa_id AS owner_wa, o.alt_phone AS owner_phone
+            FROM rental.offers f JOIN rental.owner_machines m ON m.id = f.machine_id JOIN rental.machine_owners o ON o.id = m.owner_id
+            WHERE f.request_id IN ${sql(rows.map((r) => r.id))} ORDER BY f.asked_at DESC`
+        : [];
+      return Promise.all(
+        rows.map(async (r) => {
+          const asked = offers.filter((f) => f.request_id === r.id);
+          const near = r.status === "new" && r.needed_on >= dayIn(0) ? await nearbyMachines(clientId, r) : [];
+          return { ...r, offers: asked, nearby: near.filter((m) => !asked.some((f) => f.id === m.id && f.status === "asked")) };
+        }),
+      );
     })(),
   );

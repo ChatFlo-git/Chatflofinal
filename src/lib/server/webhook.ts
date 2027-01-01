@@ -131,7 +131,7 @@ async function handleMessagesChange(change: Change) {
     if (owner.status !== "active") continue;
     await runAutomation({
       clientId, wabaId: owner.waba_id, phoneNumberId, from: m.from, type: m.type, text: body,
-      replyId: m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id ?? null, pin: m.location ?? null,
+      replyId: m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id ?? m.button?.payload ?? null, pin: m.location ?? null,
       contactId: contact.id, optedOut: contact.opted_out, previousInbound,
     });
   }

@@ -16,6 +16,12 @@ interface SetupText {
   free: string;
   busy: string;
   add: string;
+  until: string;
+  untilButton: string;
+  days: string;
+  noEnd: string;
+  busyUntil: string;
+  booked: string;
 }
 
 export const setup: Record<Lang, SetupText> = {
@@ -30,6 +36,12 @@ export const setup: Record<Lang, SetupText> = {
     free: "✅ Free. Tap to mark busy",
     busy: "⛔ Busy. Tap to mark free",
     add: "➕ Add a machine",
+    until: "Until when is it busy?\n\n{machine}",
+    untilButton: "Busy until",
+    days: "{n} days",
+    noEnd: "Until I change it",
+    busyUntil: "Busy until {date}",
+    booked: "Booked: {date}",
   },
   ml: {
     whereOne: "📍 ഈ മെഷീൻ എവിടെയാണ് ഉള്ളത്?\n\n{machines}\n\nതാഴെയുള്ള ബട്ടൺ അമർത്തി ലൊക്കേഷൻ അയയ്ക്കൂ. നിങ്ങൾ ഇപ്പോൾ മറ്റൊരിടത്താണെങ്കിൽ, മാപ്പിൽ ആ സ്ഥലം തിരഞ്ഞെടുക്കൂ.",
@@ -42,6 +54,12 @@ export const setup: Record<Lang, SetupText> = {
     free: "✅ ഫ്രീ. ബിസി ആക്കാൻ അമർത്തൂ",
     busy: "⛔ ബിസി. ഫ്രീ ആക്കാൻ അമർത്തൂ",
     add: "➕ മെഷീൻ ചേർക്കുക",
+    until: "എന്നു വരെ ബിസിയാണ്?\n\n{machine}",
+    untilButton: "എന്നു വരെ",
+    days: "{n} ദിവസം",
+    noEnd: "ഞാൻ മാറ്റുന്നത് വരെ",
+    busyUntil: "{date} വരെ ബിസി",
+    booked: "ബുക്കിംഗ്: {date}",
   },
   hi: {
     whereOne: "📍 यह मशीन कहाँ रहती है?\n\n{machines}\n\nनीचे का बटन दबाकर लोकेशन भेजें। अगर आप अभी कहीं और हैं, तो मैप पर वह जगह चुनें।",
@@ -54,6 +72,12 @@ export const setup: Record<Lang, SetupText> = {
     free: "✅ फ्री। बिज़ी करने के लिए दबाएँ",
     busy: "⛔ बिज़ी। फ्री करने के लिए दबाएँ",
     add: "➕ मशीन जोड़ें",
+    until: "यह कब तक बिज़ी है?\n\n{machine}",
+    untilButton: "कब तक",
+    days: "{n} दिन",
+    noEnd: "जब तक मैं न बदलूँ",
+    busyUntil: "{date} तक बिज़ी",
+    booked: "बुकिंग: {date}",
   },
   ta: {
     whereOne: "📍 இந்த மெஷின் எங்கே உள்ளது?\n\n{machines}\n\nகீழே உள்ள பட்டனை அழுத்தி லொகேஷனை அனுப்புங்கள். நீங்கள் இப்போது வேறு இடத்தில் இருந்தால், மேப்பில் அந்த இடத்தைத் தேர்ந்தெடுங்கள்.",
@@ -66,6 +90,12 @@ export const setup: Record<Lang, SetupText> = {
     free: "✅ ஃப்ரீ. பிஸி ஆக்க அழுத்துங்கள்",
     busy: "⛔ பிஸி. ஃப்ரீ ஆக்க அழுத்துங்கள்",
     add: "➕ மெஷின் சேர்க்க",
+    until: "எப்போது வரை பிஸி?\n\n{machine}",
+    untilButton: "எப்போது வரை",
+    days: "{n} நாட்கள்",
+    noEnd: "நான் மாற்றும் வரை",
+    busyUntil: "{date} வரை பிஸி",
+    booked: "புக்கிங்: {date}",
   },
   kn: {
     whereOne: "📍 ಈ ಮೆಷಿನ್ ಎಲ್ಲಿದೆ?\n\n{machines}\n\nಕೆಳಗಿನ ಬಟನ್ ಒತ್ತಿ ಲೊಕೇಶನ್ ಕಳುಹಿಸಿ. ನೀವು ಈಗ ಬೇರೆ ಕಡೆ ಇದ್ದರೆ, ಮ್ಯಾಪ್‌ನಲ್ಲಿ ಆ ಸ್ಥಳವನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
@@ -78,8 +108,14 @@ export const setup: Record<Lang, SetupText> = {
     free: "✅ ಫ್ರೀ. ಬ್ಯುಸಿ ಮಾಡಲು ಒತ್ತಿ",
     busy: "⛔ ಬ್ಯುಸಿ. ಫ್ರೀ ಮಾಡಲು ಒತ್ತಿ",
     add: "➕ ಮೆಷಿನ್ ಸೇರಿಸಿ",
+    until: "ಯಾವಾಗಿನವರೆಗೆ ಬ್ಯುಸಿ?\n\n{machine}",
+    untilButton: "ಯಾವಾಗಿನವರೆಗೆ",
+    days: "{n} ದಿನ",
+    noEnd: "ನಾನು ಬದಲಿಸುವವರೆಗೆ",
+    busyUntil: "{date} ವರೆಗೆ ಬ್ಯುಸಿ",
+    booked: "ಬುಕಿಂಗ್: {date}",
   },
 };
 
-const tooLong = Object.values(setup).flatMap((t) => [t.samePlace, t.otherPlace, t.mineButton, t.add]).filter((s) => s.length > 20);
+const tooLong = Object.values(setup).flatMap((t) => [t.samePlace, t.otherPlace, t.mineButton, t.add, t.untilButton, t.noEnd]).filter((s) => s.length > 20);
 if (tooLong.length) throw new Error(`Longer than WhatsApp allows: ${tooLong.join(", ")}`);
