@@ -8,7 +8,8 @@ import { site } from "@/content/site";
 // Opening menu for rental clients on WhatsApp: language → customer or owner →
 // what to send us, or the registration form. After that a person takes over in /admin.
 
-const MAX_ASKS = 2; // an unanswered question is sent twice, then we stay quiet
+// Menus without a single tap. Only there so that two robots cannot answer each other for ever.
+const MAX_ASKS = 30;
 const DAY = 24 * 3600 * 1000;
 
 interface Incoming {
@@ -21,6 +22,7 @@ interface Incoming {
   text: string | null;
   /** id of the list row or button they tapped. */
   replyId: string | null;
+  optedOut: boolean;
   previousInbound: Date | null;
 }
 interface State {
@@ -50,7 +52,10 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
   if (asksForDeletion(text)) return false;
   const [tap, value] = (m.replyId ?? "").split(":");
   const greeting = isGreeting(text);
-  const startOver = greeting || !m.previousInbound || Date.now() - m.previousInbound.getTime() > DAY;
+  const startOver = !m.previousInbound || Date.now() - m.previousInbound.getTime() > DAY;
+
+  // "ok" or "thanks" right after STOP must not start the menu again.
+  if (m.optedOut && !greeting && !m.replyId && !asksForLanguage(text) && !namedLanguage(text) && !intendedRole(text)) return false;
 
   await sql`INSERT INTO rental.chat_state (contact_id, client_id) VALUES (${m.contactId}, ${m.clientId}) ON CONFLICT (contact_id) DO NOTHING`;
   const [before] = await sql<State[]>`SELECT language, role FROM rental.chat_state WHERE contact_id = ${m.contactId}`;
@@ -76,20 +81,35 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
     if (await mayAsk(m.contactId, startOver)) await say(languageMessage());
     return true;
   }
-  // A greeting shows the two buttons again, so they can choose afresh.
-  if (!now.role || greeting) {
+  if (!now.role) {
     if (language || (await mayAsk(m.contactId, startOver))) await say(roleMessage(now.language));
     return true;
   }
-  // Both known. Answer a tap, a change, the menu words and website texts, or a first message after a day; the rest is for a person.
-  if (language || tappedRole || now.role !== before.role || typedRole || startOver) {
+  // Both known. A tap, a change, a menu word or a website text gets the next step.
+  if (language || tappedRole || now.role !== before.role || typedRole) {
     await say(now.role === "customer" ? { type: "text", text: chat[now.language].customer } : await ownerMessage(m, slug, now.language));
     return true;
   }
-  return false;
+  // Anything else gets the two buttons again, except in the middle of a conversation.
+  if (!greeting) {
+    const [last] = await sql<{ person: boolean; asked: boolean; thanked: boolean }[]>`
+      SELECT COALESCE(bool_or(sent_by = 'dashboard'), false) AS person,
+             COALESCE((array_agg(body ORDER BY created_at DESC, id DESC))[1] = ${chat[now.language].customer}, false) AS asked,
+             COALESCE((array_agg(body ORDER BY created_at DESC, id DESC))[1] = ${chat[now.language].customerReceived}
+               AND max(created_at) > now() - interval '1 hour', false) AS thanked
+      FROM messages WHERE contact_id = ${m.contactId} AND direction = 'out' AND status <> 'failed' AND created_at > now() - interval '24 hours'`;
+    if (last.person) return false; // someone is answering them from /admin
+    if (last.asked) {
+      if (await mayAsk(m.contactId, startOver)) await say({ type: "text", text: chat[now.language].customerReceived });
+      return true;
+    }
+    if (last.thanked) return false; // still sending details
+  }
+  if (await mayAsk(m.contactId, startOver)) await say(roleMessage(now.language));
+  return true;
 }
 
-/** At most MAX_ASKS per day, and once when several messages arrive together. */
+/** At most MAX_ASKS in a row, and once when several messages arrive together. */
 async function mayAsk(contactId: number, startOver: boolean) {
   const rows = await sql`
     UPDATE rental.chat_state SET asks = CASE WHEN ${startOver} THEN 1 ELSE asks + 1 END, asked_at = now(), updated_at = now()

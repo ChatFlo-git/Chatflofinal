@@ -3,8 +3,9 @@ import { notFound } from "next/navigation";
 import { requireAdminPage } from "@/lib/server/auth";
 import { getClient } from "@/lib/server/tenants";
 import { listOwners, type OwnerMachineRow } from "@/lib/server/owners";
-import { LANG_NAMES, districts, machines, ownerForms, strings } from "@/content/yanthram/owner-form";
-import { OwnerStatusButtons } from "../../../ui";
+import { chat } from "@/content/yanthram/chat";
+import { LANGS, LANG_NAMES, districts, machines, ownerForms, strings } from "@/content/yanthram/owner-form";
+import { OwnerStatusButtons, OwnerTemplatesButton } from "../../../ui";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +40,14 @@ export default async function OwnersPage({ params }: { params: Promise<{ id: str
         <p className="mt-1 text-sm text-ink-600">
           Form: <a className="text-brand-700 underline" href={`/forms/${slug}/owner`} target="_blank">/forms/{slug}/owner</a>. The WhatsApp number is what the owner typed, so call or message them before you approve.
         </p>
+        <details className="mt-3 rounded-xl border border-ink-200 p-4 text-sm text-ink-700">
+          <summary className="cursor-pointer font-semibold text-ink-900">Approval message</summary>
+          <p className="my-2">Approve sends this to the owner on WhatsApp. If they last wrote to you more than 24 hours ago, Meta must have approved it as a template first. Check the wording, then press the button once.</p>
+          <ul className="my-3 space-y-3">
+            {LANGS.map((l) => <li key={l} lang={l} className="whitespace-pre-line rounded-lg bg-ink-100 p-3"><b>{LANG_NAMES[l]}</b>{"\n"}{chat[l].ownerApproved}</li>)}
+          </ul>
+          <OwnerTemplatesButton clientId={id} />
+        </details>
       </div>
       {!data && <p className="rounded-xl bg-red-50 p-4 text-red-800">The database is not ready for owners yet. Run the new part of db/schema.sql in Neon, then reload this page.</p>}
       {data?.owners.length === 0 && <p className="text-ink-500">No owners have registered yet.</p>}

@@ -1,8 +1,10 @@
 import { sql } from "./db";
+import type { NewTemplate } from "./graph";
 import { send } from "./messaging";
 import {
   MAX_MACHINES, OLDEST_YEAR, OTHER, TRAVEL, districts, indianMobile, isLang, machines, strings, type Lang,
 } from "@/content/yanthram/owner-form";
+import { chat } from "@/content/yanthram/chat";
 
 // Machine owners who register through a client's public web form.
 // Anyone can open that form and type any number, so nothing here is trusted:
@@ -176,6 +178,34 @@ export async function listOwners(clientId: number): Promise<{ owners: OwnerRow[]
 export const isMissingTable = (e: unknown) => (e as { code?: string }).code === "42P01";
 
 export async function setOwnerStatus(clientId: number, ownerId: number, status: "pending" | "approved" | "rejected") {
-  const rows = await sql`UPDATE rental.machine_owners SET status = ${status} WHERE id = ${ownerId} AND client_id = ${clientId} RETURNING id`;
-  return rows.length > 0;
+  const [owner] = await sql<{ wa_id: string; language: string; changed: boolean }[]>`
+    UPDATE rental.machine_owners o SET status = ${status}
+    FROM (SELECT id, status FROM rental.machine_owners WHERE id = ${ownerId} AND client_id = ${clientId} FOR UPDATE) was
+    WHERE o.id = was.id RETURNING o.wa_id, o.language, was.status <> ${status} AS changed`;
+  return owner ?? null;
+}
+
+const APPROVED_TEMPLATE = "owner_approved";
+
+/** One per language. Meta must approve them before they can be used. */
+export const ownerTemplates: NewTemplate[] = Object.entries(chat).map(([language, t]) => ({
+  name: APPROVED_TEMPLATE,
+  language,
+  category: "UTILITY",
+  components: [{ type: "BODY", text: t.ownerApproved }],
+}));
+
+/** Tells an owner they are approved: an ordinary message within 24 hours of their last one, the template after that. */
+export async function tellOwnerApproved(clientId: number, waId: string, language: string) {
+  const lang = isLang(language) ? language : "ml";
+  const [chatOpen] = await sql<{ phone_number_id: string }[]>`
+    SELECT m.phone_number_id FROM contacts c JOIN messages m ON m.contact_id = c.id AND m.direction = 'in'
+    WHERE c.client_id = ${clientId} AND c.wa_id = ${waId} AND c.last_inbound_at > now() - interval '24 hours'
+    ORDER BY m.created_at DESC LIMIT 1`;
+  const [number] = chatOpen ? [chatOpen] : await sql<{ phone_number_id: string }[]>`SELECT phone_number_id FROM phone_numbers WHERE client_id = ${clientId} ORDER BY id LIMIT 1`;
+  if (!number) throw new Error("No WhatsApp number is connected.");
+  await send({
+    clientId, phoneNumberId: number.phone_number_id, to: waId, sentBy: "auto_reply",
+    message: chatOpen ? { type: "text", text: chat[lang].ownerApproved } : { type: "template", templateName: APPROVED_TEMPLATE, language: lang },
+  });
 }
