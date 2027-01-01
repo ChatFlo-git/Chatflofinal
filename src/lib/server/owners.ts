@@ -1,6 +1,7 @@
 import { sql } from "./db";
+import { send } from "./messaging";
 import {
-  MAX_MACHINES, OLDEST_YEAR, OTHER, TRAVEL, districts, indianMobile, isLang, machines, type Lang,
+  MAX_MACHINES, OLDEST_YEAR, OTHER, TRAVEL, districts, indianMobile, isLang, machines, strings, type Lang,
 } from "@/content/yanthram/owner-form";
 
 // Machine owners who register through a client's public web form.
@@ -94,10 +95,12 @@ export function parseOwnerForm(body: unknown): OwnerInput {
   };
 }
 
+/** Returns the client, and whether anything new was saved (a retry of the same form saves nothing). */
 export async function saveOwner(wabaId: string, o: OwnerInput) {
   const [client] = await sql<{ id: number }[]>`SELECT id FROM clients WHERE waba_id = ${wabaId} AND status = 'active'`;
   if (!client) throw new FormError("This form is not connected yet.", 503);
 
+  let added = 0;
   await sql.begin(async (tx) => {
     // Take the owner's row first: two forms for one number then wait for each other.
     const [owner] = await tx<{ id: number }[]>`
@@ -113,11 +116,36 @@ export async function saveOwner(wabaId: string, o: OwnerInput) {
       throw new FormError("Too many registrations. Please message us on WhatsApp.", 429);
     }
     for (const [i, m] of o.machines.entries()) {
-      await tx`
+      const rows = await tx`
         INSERT INTO rental.owner_machines (owner_id, submission_id, position, submitted_name, type_code, type_other, company, model, year, rate_hour, rate_day, rate_trip, operator, travel, transport_charge)
         VALUES (${owner.id}, ${o.submissionId}, ${i}, ${o.name}, ${m.typeCode}, ${m.typeOther}, ${m.company}, ${m.model}, ${m.year}, ${m.rateHour}, ${m.rateDay}, ${m.rateTrip}, ${m.operator}, ${m.travel}, ${m.transportCharge})
-        ON CONFLICT (submission_id, position) DO NOTHING`;
+        ON CONFLICT (submission_id, position) DO NOTHING RETURNING id`;
+      added += rows.length;
     }
+  });
+  return { clientId: client.id, isNew: added > 0 };
+}
+
+const MAX_CONFIRMATIONS_PER_DAY = 5;
+
+/**
+ * "Registration received" in the WhatsApp chat. Only when that number wrote to us in the last
+ * 24 hours: WhatsApp allows ordinary messages only then (later needs an approved template).
+ * The form is public, so nothing typed into it is repeated here: only names from our own machine list.
+ */
+export async function confirmRegistration(clientId: number, o: OwnerInput) {
+  const [chat] = await sql<{ phone_number_id: string }[]>`
+    SELECT m.phone_number_id FROM contacts c JOIN messages m ON m.contact_id = c.id AND m.direction = 'in'
+    WHERE c.client_id = ${clientId} AND c.wa_id = ${o.waId} AND NOT c.opted_out AND c.last_inbound_at > now() - interval '24 hours'
+      AND (SELECT count(*) FROM messages x WHERE x.contact_id = c.id AND x.direction = 'out' AND x.sent_by = 'auto_reply'
+             AND x.body LIKE '✅ %' AND x.created_at > now() - interval '24 hours') < ${MAX_CONFIRMATIONS_PER_DAY}
+    ORDER BY m.created_at DESC LIMIT 1`;
+  if (!chat) return;
+  const t = strings[o.language];
+  const names = o.machines.map((m) => `• ${machines.find((x) => x.code === m.typeCode)?.name[o.language] ?? t.otherMachine}`);
+  await send({
+    clientId, phoneNumberId: chat.phone_number_id, to: o.waId, sentBy: "auto_reply",
+    message: { type: "text", text: `✅ ${t.doneTitle}\n\n${names.join("\n")}\n\n${t.doneText}` },
   });
 }
 
