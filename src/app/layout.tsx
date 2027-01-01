@@ -4,6 +4,7 @@ import "./globals.css";
 import { site } from "@/content/site";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
+import { SiteChrome } from "@/components/layout/SiteChrome";
 import { WhatsAppFab } from "@/components/WhatsAppFab";
 import { Analytics } from "@/components/Analytics";
 import { JsonLd, organizationSchema, softwareApplicationSchema } from "@/components/JsonLd";
@@ -38,10 +39,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className="flex min-h-full flex-col bg-white text-ink-900">
         <JsonLd data={organizationSchema()} />
         <JsonLd data={softwareApplicationSchema()} />
-        <Navbar />
+        <SiteChrome><Navbar /></SiteChrome>
         <main className="flex-1">{children}</main>
-        <Footer />
-        <WhatsAppFab />
+        <SiteChrome>
+          <Footer />
+          <WhatsAppFab />
+        </SiteChrome>
         <Analytics />
       </body>
     </html>

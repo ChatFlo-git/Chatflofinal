@@ -21,6 +21,8 @@ export async function upsertContact(clientId: number, waId: string, name?: strin
 
 export type OutgoingMessage =
   | { type: "text"; text: string }
+  /** Menus, reply buttons and link buttons. `summary` is what /admin shows for it. */
+  | { type: "interactive"; interactive: Record<string, unknown>; summary: string }
   | {
       type: "template";
       templateName: string;
@@ -28,6 +30,8 @@ export type OutgoingMessage =
       /** Values for {{1}}, {{2}}… in the template body. */
       bodyParams?: string[];
     };
+
+const bodyOf = (m: OutgoingMessage) => (m.type === "text" ? m.text : m.type === "interactive" ? m.summary : (m.bodyParams ?? []).join(" | "));
 
 export interface SendInput {
   clientId: number;
@@ -54,7 +58,9 @@ export async function send(input: SendInput) {
   const payload: Record<string, unknown> =
     m.type === "text"
       ? { to: waId, type: "text", text: { preview_url: false, body: m.text } }
-      : {
+      : m.type === "interactive"
+        ? { to: waId, type: "interactive", interactive: m.interactive }
+        : {
           to: waId,
           type: "template",
           template: {
@@ -75,7 +81,7 @@ export async function send(input: SendInput) {
     await sql`
       INSERT INTO messages (client_id, contact_id, phone_number_id, direction, type, body, template_name, status, error, payload, sent_by)
       VALUES (${input.clientId}, ${contact.id}, ${input.phoneNumberId}, 'out', ${m.type},
-              ${m.type === "text" ? m.text : (m.bodyParams ?? []).join(" | ")}, ${m.type === "template" ? m.templateName : null},
+              ${bodyOf(m)}, ${m.type === "template" ? m.templateName : null},
               'failed', ${sql.json((err.detail ?? { message: err.message }) as never)}, ${sql.json(payload as never)}, ${input.sentBy})`;
     throw e;
   }
@@ -84,7 +90,7 @@ export async function send(input: SendInput) {
   await sql`
     INSERT INTO messages (client_id, contact_id, phone_number_id, direction, wa_message_id, type, body, template_name, status, payload, sent_by)
     VALUES (${input.clientId}, ${contact.id}, ${input.phoneNumberId}, 'out', ${waMessageId}, ${m.type},
-            ${m.type === "text" ? m.text : (m.bodyParams ?? []).join(" | ")}, ${m.type === "template" ? m.templateName : null},
+            ${bodyOf(m)}, ${m.type === "template" ? m.templateName : null},
             'sent', ${sql.json(payload as never)}, ${input.sentBy})
     ON CONFLICT (wa_message_id) DO NOTHING`;
   return { waMessageId, waId };

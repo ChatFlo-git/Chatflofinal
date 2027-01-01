@@ -477,3 +477,31 @@ export function ConnectSharedButton({ wabaId }: { wabaId: string }) {
     </span>
   );
 }
+
+export function OwnerStatusButtons({ clientId, ownerId, status }: { clientId: number; ownerId: number; status: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function set(next: string) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api(`/api/admin/clients/${clientId}/owners`, "POST", { ownerId, status: next });
+      router.refresh();
+    } catch (err) {
+      setMsg({ ok: false, text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div>
+      <div className="flex gap-2">
+        {status !== "approved" && <button className={btn} disabled={busy} onClick={() => set("approved")}>Approve</button>}
+        {status !== "rejected" && <button className={btnGhost} disabled={busy} onClick={() => set("rejected")}>Reject</button>}
+        {status !== "pending" && <button className={btnGhost} disabled={busy} onClick={() => set("pending")}>Check again</button>}
+      </div>
+      <Msg m={msg} />
+    </div>
+  );
+}

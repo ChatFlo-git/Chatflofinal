@@ -137,3 +137,18 @@ signup, and using that token from then on.
 `cp .env.example .env.local`, fill it in, `npm run dev`. Signature checks are skipped only when
 `META_APP_SECRET` is unset **and** not in production. To receive real webhooks locally use a tunnel
 (e.g. `npx cloudflared tunnel --url http://localhost:3000`), or just test on a Vercel preview.
+
+## Machine owner form (Yanthram)
+
+- Public form: `/forms/yanthram/owner` (`?lang=ml|en|hi|ta|kn` picks the language). It saves to `rental.machine_owners` and `rental.owner_machines`. The `rental` schema holds what only rental businesses need; tables every client uses are in `public`.
+- Run `db/schema.sql` once before using it (Neon → SQL Editor, or `npm run db:migrate`). Until then the form shows "Could not send".
+- Check owners at `/admin/clients/<id>/owners`. The WhatsApp number is typed by the owner, not proven, so contact them before approving. A repeat registration for a number only adds machines.
+- The machine list is `src/content/yanthram/machines.json`; wording, districts and settings are in `owner-form.ts` beside it. Never change a machine's `code`: saved machines refer to it.
+
+## Yanthram's opening menu on WhatsApp
+
+A new contact gets the language menu, then "I need a machine / I own a machine", then either the list
+of details to send (customer) or a button to the registration form (owner). After that a person replies
+in `/admin`. Typing `language` opens the language menu again; `machine` and `register` switch roles.
+Wording is in `src/content/yanthram/chat.ts`. Needs the `rental` tables from `db/schema.sql`; until they
+exist, the client's ordinary auto-replies run instead. Other clients are not affected.

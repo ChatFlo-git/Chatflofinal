@@ -1,0 +1,153 @@
+import { sql } from "./db";
+import {
+  MAX_MACHINES, OLDEST_YEAR, OTHER, TRAVEL, districts, indianMobile, isLang, machines, type Lang,
+} from "@/content/yanthram/owner-form";
+
+// Machine owners who register through a client's public web form.
+// Anyone can open that form and type any number, so nothing here is trusted:
+// owners stay 'pending' until checked in /admin, and a repeat registration only
+// adds machines, never changes the saved name, place, language or status.
+
+const MAX_MACHINES_PER_OWNER = 60;
+const MAX_MACHINES_PER_HOUR = 300; // per client; a brake on bots
+
+export class FormError extends Error {
+  constructor(message: string, readonly status = 400) {
+    super(message);
+  }
+}
+
+interface MachineInput {
+  typeCode: string; typeOther: string | null; company: string | null; model: string | null; year: number | null;
+  rateHour: number | null; rateDay: number | null; rateTrip: number | null; operator: boolean; travel: string; transportCharge: string | null;
+}
+export interface OwnerInput {
+  submissionId: string; name: string; waId: string; altPhone: string | null; district: string; place: string; language: Lang; machines: MachineInput[];
+}
+
+const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+function text(v: unknown, field: string, max: number): string {
+  const t = optional(v, field, max);
+  if (!t) throw new FormError(`Missing: ${field}`);
+  return t;
+}
+function optional(v: unknown, field: string, max: number): string | null {
+  if (v == null) return null;
+  if (typeof v !== "string") throw new FormError(`Bad value: ${field}`);
+  const t = v.replace(/\s+/g, " ").trim();
+  if (t.length > max) throw new FormError(`Too long: ${field}`);
+  return t || null;
+}
+function oneOf<T extends string>(v: unknown, list: readonly T[], field: string): T {
+  if (!list.includes(v as T)) throw new FormError(`Bad value: ${field}`);
+  return v as T;
+}
+
+/** Checks a submitted form. Throws FormError on anything unexpected. */
+export function parseOwnerForm(body: unknown): OwnerInput {
+  const b = obj(body);
+  if (b.consent !== true) throw new FormError("Permission is required.");
+  if (typeof b.submissionId !== "string" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(b.submissionId)) throw new FormError("Bad value: submissionId");
+  const waId = indianMobile(b.whatsapp);
+  if (!waId) throw new FormError("Bad value: whatsapp");
+  const alt = optional(b.altPhone, "altPhone", 20);
+  const altPhone = alt ? indianMobile(alt) : null;
+  if (alt && !altPhone) throw new FormError("Bad value: altPhone");
+  if (!isLang(b.language)) throw new FormError("Bad value: language");
+  if (!Array.isArray(b.machines) || b.machines.length < 1 || b.machines.length > MAX_MACHINES) throw new FormError("Bad value: machines");
+
+  return {
+    submissionId: b.submissionId,
+    name: text(b.name, "name", 80),
+    waId,
+    altPhone,
+    district: oneOf(b.district, districts.map((d) => d.id), "district"),
+    place: text(b.place, "place", 80),
+    language: b.language,
+    machines: b.machines.map((raw) => {
+      const m = obj(raw);
+      const typeCode = oneOf(m.typeCode, [OTHER, ...machines.map((x) => x.code)], "typeCode");
+      const asksCompany = Boolean(machines.find((x) => x.code === typeCode)?.companies);
+      const year = m.year == null ? null : Number(m.year);
+      if (year !== null && (!Number.isInteger(year) || year < OLDEST_YEAR || year > new Date().getFullYear() + 1)) throw new FormError("Bad value: year");
+      const [rateHour, rateDay, rateTrip] = [m.rateHour, m.rateDay, m.rateTrip].map((v) => {
+        if (v == null) return null;
+        if (typeof v !== "number" || !(v >= 1 && v <= 1_000_000)) throw new FormError("Bad value: rate");
+        return v;
+      });
+      if (rateHour === null && rateDay === null && rateTrip === null) throw new FormError("Missing: rate");
+      if (typeof m.operator !== "boolean") throw new FormError("Bad value: operator");
+      return {
+        typeCode,
+        typeOther: typeCode === OTHER ? text(m.typeOther, "typeOther", 80) : null,
+        company: asksCompany ? text(m.company, "company", 60) : null,
+        model: asksCompany ? text(m.model, "model", 60) : null,
+        year,
+        rateHour,
+        rateDay,
+        rateTrip,
+        operator: m.operator,
+        travel: oneOf(m.travel, TRAVEL, "travel"),
+        transportCharge: optional(m.transportCharge, "transportCharge", 80),
+      };
+    }),
+  };
+}
+
+export async function saveOwner(wabaId: string, o: OwnerInput) {
+  const [client] = await sql<{ id: number }[]>`SELECT id FROM clients WHERE waba_id = ${wabaId} AND status = 'active'`;
+  if (!client) throw new FormError("This form is not connected yet.", 503);
+
+  await sql.begin(async (tx) => {
+    // Take the owner's row first: two forms for one number then wait for each other.
+    const [owner] = await tx<{ id: number }[]>`
+      INSERT INTO rental.machine_owners (client_id, wa_id, name, alt_phone, district, place, language, consent_at)
+      VALUES (${client.id}, ${o.waId}, ${o.name}, ${o.altPhone}, ${o.district}, ${o.place}, ${o.language}, now())
+      ON CONFLICT (client_id, wa_id) DO UPDATE SET updated_at = now()
+      RETURNING id`;
+    const [{ mine, recent }] = await tx<{ mine: number; recent: number }[]>`
+      SELECT count(*) FILTER (WHERE m.owner_id = ${owner.id})::int AS mine,
+             count(*) FILTER (WHERE m.created_at > now() - interval '1 hour')::int AS recent
+      FROM rental.owner_machines m JOIN rental.machine_owners w ON w.id = m.owner_id WHERE w.client_id = ${client.id}`;
+    if (mine + o.machines.length > MAX_MACHINES_PER_OWNER || recent + o.machines.length > MAX_MACHINES_PER_HOUR) {
+      throw new FormError("Too many registrations. Please message us on WhatsApp.", 429);
+    }
+    for (const [i, m] of o.machines.entries()) {
+      await tx`
+        INSERT INTO rental.owner_machines (owner_id, submission_id, position, submitted_name, type_code, type_other, company, model, year, rate_hour, rate_day, rate_trip, operator, travel, transport_charge)
+        VALUES (${owner.id}, ${o.submissionId}, ${i}, ${o.name}, ${m.typeCode}, ${m.typeOther}, ${m.company}, ${m.model}, ${m.year}, ${m.rateHour}, ${m.rateDay}, ${m.rateTrip}, ${m.operator}, ${m.travel}, ${m.transportCharge})
+        ON CONFLICT (submission_id, position) DO NOTHING`;
+    }
+  });
+}
+
+export interface OwnerRow {
+  id: number; wa_id: string; name: string; alt_phone: string | null; district: string; place: string; language: Lang; status: string; created_at: Date;
+}
+export interface OwnerMachineRow {
+  id: number; owner_id: number; submitted_name: string; type_code: string; type_other: string | null; company: string | null; model: string | null; year: number | null;
+  rate_hour: string | null; rate_day: string | null; rate_trip: string | null; operator: boolean; travel: string; transport_charge: string | null; created_at: Date;
+}
+
+/** Newest activity first, those waiting for a check on top. Null when the tables are not there yet. */
+export async function listOwners(clientId: number): Promise<{ owners: OwnerRow[]; machines: OwnerMachineRow[] } | null> {
+  try {
+    const owners = await sql<OwnerRow[]>`
+      SELECT id, wa_id, name, alt_phone, district, place, language, status, created_at FROM rental.machine_owners
+      WHERE client_id = ${clientId} ORDER BY (status = 'pending') DESC, updated_at DESC LIMIT 200`;
+    const list = owners.length
+      ? await sql<OwnerMachineRow[]>`SELECT * FROM rental.owner_machines WHERE owner_id IN ${sql(owners.map((o) => o.id))} ORDER BY created_at, position`
+      : [];
+    return { owners: [...owners], machines: [...list] };
+  } catch (e) {
+    if (isMissingTable(e)) return null;
+    throw e;
+  }
+}
+
+export const isMissingTable = (e: unknown) => (e as { code?: string }).code === "42P01";
+
+export async function setOwnerStatus(clientId: number, ownerId: number, status: "pending" | "approved" | "rejected") {
+  const rows = await sql`UPDATE rental.machine_owners SET status = ${status} WHERE id = ${ownerId} AND client_id = ${clientId} RETURNING id`;
+  return rows.length > 0;
+}

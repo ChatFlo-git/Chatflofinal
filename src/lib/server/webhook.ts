@@ -2,6 +2,7 @@ import { connectSharedWaba } from "./onboarding";
 import { sql } from "./db";
 import { findByPhoneNumberId } from "./tenants";
 import { send, upsertContact } from "./messaging";
+import { handleRentalChat } from "./rental-chat";
 
 // ---- Payload shapes (only the parts we read) ----
 interface WaMessage {
@@ -11,7 +12,7 @@ interface WaMessage {
   type: string;
   text?: { body: string };
   button?: { text?: string; payload?: string };
-  interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } };
+  interactive?: { button_reply?: { id?: string; title?: string }; list_reply?: { id?: string; title?: string } };
   image?: { caption?: string };
   video?: { caption?: string };
   document?: { caption?: string; filename?: string };
@@ -128,7 +129,11 @@ async function handleMessagesChange(change: Change) {
     await sql`UPDATE contacts SET last_inbound_at = ${created} WHERE id = ${contact.id}`;
 
     if (owner.status !== "active") continue;
-    await runAutomation({ clientId, phoneNumberId, from: m.from, text: body, contactId: contact.id, optedOut: contact.opted_out, previousInbound });
+    await runAutomation({
+      clientId, wabaId: owner.waba_id, phoneNumberId, from: m.from, type: m.type, text: body,
+      replyId: m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id ?? null,
+      contactId: contact.id, optedOut: contact.opted_out, previousInbound,
+    });
   }
 
   for (const s of value.statuses ?? []) {
@@ -153,9 +158,12 @@ const START_WORDS = new Set(["start", "subscribe", "unstop"]);
 
 async function runAutomation(a: {
   clientId: number;
+  wabaId: string;
   phoneNumberId: string;
   from: string;
+  type: string;
   text: string | null;
+  replyId: string | null;
   contactId: number;
   optedOut: boolean;
   previousInbound: Date | null;
@@ -177,6 +185,8 @@ async function runAutomation(a: {
     // A customer messaging the business again counts as opting back in to conversation.
     await sql`UPDATE contacts SET opted_out = false WHERE id = ${a.contactId}`;
   }
+
+  if (await handleRentalChat(a)) return;
 
   const rules = await sql<{ match_type: string; keyword: string | null; reply: string }[]>`
     SELECT match_type, keyword, reply FROM auto_replies WHERE client_id = ${a.clientId} AND active ORDER BY id`;

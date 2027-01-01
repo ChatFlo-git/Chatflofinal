@@ -89,3 +89,69 @@ CREATE TABLE IF NOT EXISTS webhook_events (
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS is_partner          BOOLEAN NOT NULL DEFAULT false; -- ChatFlo's own account: its token is the partner token
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS uses_partner_token  BOOLEAN NOT NULL DEFAULT false; -- send for this client with the partner token
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS token_expires_at    TIMESTAMPTZ;                    -- expiry of this client's own token (NULL = never/unknown)
+
+-- v3 (machine owners): owners who register through a client's web form
+-- (/forms/<client>/owner). Everything stays 'pending' until checked in /admin.
+-- Tables that only one kind of business needs live in a schema of their own
+-- ("rental" here); what every client uses stays in public. Rows still carry client_id.
+CREATE SCHEMA IF NOT EXISTS rental;
+-- Earlier drafts put these two in public: move them.
+ALTER TABLE IF EXISTS public.machine_owners SET SCHEMA rental;
+ALTER TABLE IF EXISTS public.owner_machines SET SCHEMA rental;
+
+CREATE TABLE IF NOT EXISTS rental.machine_owners (
+  id         BIGSERIAL PRIMARY KEY,
+  client_id  BIGINT NOT NULL REFERENCES public.clients(id) ON DELETE CASCADE,
+  wa_id      TEXT NOT NULL,                                 -- WhatsApp number as typed in the form, digits only (not proven)
+  name       TEXT NOT NULL,
+  alt_phone  TEXT,
+  district   TEXT NOT NULL,                                 -- district id, see src/content/yanthram/owner-form.ts
+  place      TEXT NOT NULL,
+  language   TEXT NOT NULL,                                 -- en | ml | hi | ta | kn
+  status     TEXT NOT NULL DEFAULT 'pending',               -- pending | approved | rejected
+  consent_at TIMESTAMPTZ NOT NULL,                          -- when they ticked the permission box
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (client_id, wa_id)
+);
+
+CREATE TABLE IF NOT EXISTS rental.owner_machines (
+  id               BIGSERIAL PRIMARY KEY,
+  owner_id         BIGINT NOT NULL REFERENCES rental.machine_owners(id) ON DELETE CASCADE,
+  submission_id    UUID NOT NULL,                           -- one per form sent, so a double tap is saved once
+  position         INT NOT NULL,
+  submitted_name   TEXT NOT NULL,                           -- name typed with this submission
+  type_code        TEXT NOT NULL,                           -- code from src/content/yanthram/machines.json, or 'other'
+  type_other       TEXT,
+  company          TEXT,
+  model            TEXT,
+  year             INT,
+  rate_hour        NUMERIC(10,2),                           -- INR; an owner gives at least one of the three rates
+  rate_day         NUMERIC(10,2),
+  rate_trip        NUMERIC(10,2),
+  operator         BOOLEAN NOT NULL,
+  travel           TEXT NOT NULL,                           -- district | nearby | kerala
+  transport_charge TEXT,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (submission_id, position)
+);
+CREATE INDEX IF NOT EXISTS owner_machines_owner_idx ON rental.owner_machines(owner_id);
+-- For a database where the first draft of this table was already created.
+ALTER TABLE rental.owner_machines ADD COLUMN IF NOT EXISTS rate_hour NUMERIC(10,2);
+ALTER TABLE rental.owner_machines ADD COLUMN IF NOT EXISTS rate_day  NUMERIC(10,2);
+ALTER TABLE rental.owner_machines ADD COLUMN IF NOT EXISTS rate_trip NUMERIC(10,2);
+ALTER TABLE rental.owner_machines DROP COLUMN IF EXISTS rate;
+ALTER TABLE rental.owner_machines DROP COLUMN IF EXISTS rate_unit;
+ALTER TABLE rental.owner_machines DROP COLUMN IF EXISTS min_hire;
+ALTER TABLE rental.owner_machines DROP COLUMN IF EXISTS diesel;
+
+-- Where each WhatsApp contact is in the opening menu (language, then customer or owner).
+CREATE TABLE IF NOT EXISTS rental.chat_state (
+  contact_id BIGINT PRIMARY KEY REFERENCES public.contacts(id) ON DELETE CASCADE,
+  client_id  BIGINT NOT NULL REFERENCES public.clients(id) ON DELETE CASCADE,
+  language   TEXT,                                          -- ml | en | ta | hi | kn
+  role       TEXT,                                          -- customer | owner
+  asks       INT NOT NULL DEFAULT 0,                        -- times the open question was sent without an answer
+  asked_at   TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
