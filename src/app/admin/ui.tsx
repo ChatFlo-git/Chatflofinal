@@ -486,7 +486,9 @@ export function OwnerStatusButtons({ clientId, ownerId, status }: { clientId: nu
     setBusy(true);
     setMsg(null);
     try {
-      await api(`/api/admin/clients/${clientId}/owners`, "POST", { ownerId, status: next });
+      const r = await api(`/api/admin/clients/${clientId}/owners`, "POST", { ownerId, status: next });
+      if (r.told) setMsg({ ok: true, text: "Approved. WhatsApp message sent." });
+      if (r.told === false) setMsg({ ok: false, text: `Approved, but the WhatsApp message was not sent: ${r.reason}` });
       router.refresh();
     } catch (err) {
       setMsg({ ok: false, text: (err as Error).message });
@@ -501,6 +503,31 @@ export function OwnerStatusButtons({ clientId, ownerId, status }: { clientId: nu
         {status !== "rejected" && <button className={btnGhost} disabled={busy} onClick={() => set("rejected")}>Reject</button>}
         {status !== "pending" && <button className={btnGhost} disabled={busy} onClick={() => set("pending")}>Check again</button>}
       </div>
+      <Msg m={msg} />
+    </div>
+  );
+}
+
+/** Sends the "You're approved" template to Meta for review, in every language. */
+export function OwnerTemplatesButton({ clientId }: { clientId: number }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function create() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await api(`/api/admin/clients/${clientId}/templates`, "POST", { owners: true });
+      const results = r.results as { language: string; ok: boolean; status?: string; error?: string }[];
+      setMsg({ ok: results.every((x) => x.ok), text: results.map((x) => `${x.language}: ${x.ok ? x.status : x.error}`).join(" · ") });
+    } catch (err) {
+      setMsg({ ok: false, text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div>
+      <button className={btnGhost} disabled={busy} onClick={() => void create()}>Send approval templates to Meta</button>
       <Msg m={msg} />
     </div>
   );
