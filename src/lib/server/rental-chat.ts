@@ -1,5 +1,7 @@
 import { sql } from "./db";
 import { send, type OutgoingMessage } from "./messaging";
+import { sealNumber } from "./form-link";
+import { nextOwnerQuestion, ownerPlace } from "./owner-setup";
 import { isMissingTable } from "./owners";
 import { isLang, ownerForms, type Lang } from "@/content/yanthram/owner-form";
 import { asksForDeletion, asksForLanguage, chat, intendedRole, isGreeting, languageMenu, namedLanguage, switchesRole, type Role } from "@/content/yanthram/chat";
@@ -22,6 +24,8 @@ interface Incoming {
   text: string | null;
   /** id of the list row or button they tapped. */
   replyId: string | null;
+  /** The place they sent, if this message is a location. */
+  pin: { latitude: number; longitude: number } | null;
   optedOut: boolean;
   previousInbound: Date | null;
 }
@@ -85,9 +89,23 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
     if (language || (await mayAsk(m.contactId, startOver))) await say(roleMessage(now.language));
     return true;
   }
+  // An owner telling us where a machine is kept.
+  if (now.role === "owner" && (m.pin || tap === "place")) {
+    const answer = await ownerPlace(m.clientId, m.from, now.language, m.pin, tap === "place" ? value : null);
+    if (answer) {
+      await say(answer);
+      return true;
+    }
+  }
   // Both known. A tap, a change, a menu word or a website text gets the next step.
   if (language || tappedRole || now.role !== before.role || typedRole) {
-    await say(now.role === "customer" ? { type: "text", text: chat[now.language].customer } : await ownerMessage(m, slug, now.language));
+    if (now.role === "customer") {
+      await say({ type: "text", text: chat[now.language].customer });
+    } else {
+      // "register" always opens the form, so another machine can be added; otherwise finish what is missing first.
+      const unfinished = typedRole ? null : await nextOwnerQuestion(m.clientId, m.from, now.language);
+      await say(unfinished ?? (await ownerMessage(m, slug, now.language)));
+    }
     return true;
   }
   // Anything else gets the two buttons again, except in the middle of a conversation.
@@ -105,7 +123,8 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
     }
     if (last.thanked) return false; // still sending details
   }
-  if (await mayAsk(m.contactId, startOver)) await say(roleMessage(now.language));
+  const unfinished = now.role === "owner" && !greeting ? await nextOwnerQuestion(m.clientId, m.from, now.language) : null;
+  if (await mayAsk(m.contactId, startOver)) await say(unfinished ?? roleMessage(now.language));
   return true;
 }
 
@@ -163,7 +182,7 @@ async function ownerMessage(m: Incoming, slug: string, lang: Lang): Promise<Outg
     interactive: {
       type: "cta_url",
       body: { text: body },
-      action: { name: "cta_url", parameters: { display_text: t.ownerButton, url: `${site.url}/forms/${slug}/owner?lang=${lang}` } },
+      action: { name: "cta_url", parameters: { display_text: t.ownerButton, url: `${site.url}/forms/${slug}/owner?lang=${lang}&n=${encodeURIComponent(sealNumber(m.clientId, m.from))}` } },
     },
   };
 }
