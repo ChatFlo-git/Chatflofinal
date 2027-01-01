@@ -150,5 +150,6 @@ signup, and using that token from then on.
 A new contact gets the language menu, then "I need a machine / I own a machine", then either the list
 of details to send (customer) or a button to the registration form (owner). After that a person replies
 in `/admin`. Typing `language` opens the language menu again; `machine` and `register` switch roles.
+A bare greeting ("hi") always shows the menu again.
 Wording is in `src/content/yanthram/chat.ts`. Needs the `rental` tables from `db/schema.sql`; until they
 exist, the client's ordinary auto-replies run instead. Other clients are not affected.

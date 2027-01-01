@@ -2,7 +2,7 @@ import { sql } from "./db";
 import { send, type OutgoingMessage } from "./messaging";
 import { isMissingTable } from "./owners";
 import { isLang, ownerForms, type Lang } from "@/content/yanthram/owner-form";
-import { asksForDeletion, asksForLanguage, chat, intendedRole, languageMenu, namedLanguage, switchesRole, type Role } from "@/content/yanthram/chat";
+import { asksForDeletion, asksForLanguage, chat, intendedRole, isGreeting, languageMenu, namedLanguage, switchesRole, type Role } from "@/content/yanthram/chat";
 import { site } from "@/content/site";
 
 // Opening menu for rental clients on WhatsApp: language → customer or owner →
@@ -49,7 +49,8 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
   const text = (m.text ?? "").trim().toLowerCase();
   if (asksForDeletion(text)) return false;
   const [tap, value] = (m.replyId ?? "").split(":");
-  const backAfterADay = !m.previousInbound || Date.now() - m.previousInbound.getTime() > DAY;
+  const greeting = isGreeting(text);
+  const startOver = greeting || !m.previousInbound || Date.now() - m.previousInbound.getTime() > DAY;
 
   await sql`INSERT INTO rental.chat_state (contact_id, client_id) VALUES (${m.contactId}, ${m.clientId}) ON CONFLICT (contact_id) DO NOTHING`;
   const [before] = await sql<State[]>`SELECT language, role FROM rental.chat_state WHERE contact_id = ${m.contactId}`;
@@ -72,15 +73,16 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
   }
 
   if (!now.language) {
-    if (await mayAsk(m.contactId, backAfterADay)) await say(languageMessage());
+    if (await mayAsk(m.contactId, startOver)) await say(languageMessage());
     return true;
   }
-  if (!now.role) {
-    if (language || (await mayAsk(m.contactId, backAfterADay))) await say(roleMessage(now.language));
+  // A greeting shows the two buttons again, so they can choose afresh.
+  if (!now.role || greeting) {
+    if (language || (await mayAsk(m.contactId, startOver))) await say(roleMessage(now.language));
     return true;
   }
   // Both known. Answer a tap, a change, the menu words and website texts, or a first message after a day; the rest is for a person.
-  if (language || tappedRole || now.role !== before.role || typedRole || backAfterADay) {
+  if (language || tappedRole || now.role !== before.role || typedRole || startOver) {
     await say(now.role === "customer" ? { type: "text", text: chat[now.language].customer } : await ownerMessage(m, slug, now.language));
     return true;
   }

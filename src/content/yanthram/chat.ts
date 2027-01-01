@@ -91,6 +91,13 @@ export const namedLanguage = (t: string): Lang | null => (Object.hasOwn(language
 const languageWords = new Set(["language", "change language", "ഭാഷ", "भाषा", "மொழி", "ಭಾಷೆ"]);
 export const asksForLanguage = (t: string) => languageWords.has(t);
 
+const greetings = new Set([
+  "hi", "hii", "hiii", "hello", "helo", "hey", "hai", "menu", "start over", "namaste", "namaskaram", "vanakkam", "namaskara",
+  "ഹായ്", "ഹലോ", "നമസ്കാരം", "नमस्ते", "हाय", "हेलो", "हैलो", "வணக்கம்", "ஹாய்", "ஹலோ", "ನಮಸ್ಕಾರ", "ಹಾಯ್", "ಹಲೋ",
+]);
+/** A bare greeting always gets the menu, however far the person had come. */
+export const isGreeting = (t: string) => greetings.has(t.replace(/[\s!.,?🙏👋]+$/u, ""));
+
 const ownerWords = ["register", "രജിസ്റ്റർ", "रजिस्टर", "பதிவு", "ನೋಂದ", "i own"];
 const customerWords = ["i need a", "i need another", "വേണം", "ആവശ്യമുണ്ട്", "चाहिए", "வேண்டும்", "ಬೇಕು"];
 /** For someone whose role is not known yet. Short messages only, so a long enquiry is not judged by one word. */
