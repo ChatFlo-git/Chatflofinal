@@ -151,7 +151,7 @@ A new contact gets the language menu, then "I need a machine / I own a machine",
 of details to send (customer) or a button to the registration form (owner). After that a person replies
 in `/admin`. Typing `language` opens the language menu again; `machine` and `register` switch roles.
 Any other message shows the two buttons again, except while the customer is sending details
-(they get one "we got your message") and for 24 hours after you reply from `/admin`. A greeting ("hi") always gets the menu.
+(they get one "we got your message", then 5 quiet minutes) and for 30 minutes after you reply from `/admin`. A greeting ("hi") always gets the menu.
 Approving an owner sends them a WhatsApp message; see "Approval message" on the Machine owners page.
 Wording is in `src/content/yanthram/chat.ts`. Needs the `rental` tables from `db/schema.sql`; until they
 exist, the client's ordinary auto-replies run instead. Other clients are not affected.

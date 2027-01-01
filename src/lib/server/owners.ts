@@ -195,8 +195,14 @@ export const ownerTemplates: NewTemplate[] = Object.entries(chat).map(([language
   components: [{ type: "BODY", text: t.ownerApproved }],
 }));
 
-/** Tells an owner they are approved: an ordinary message within 24 hours of their last one, the template after that. */
-export async function tellOwnerApproved(clientId: number, waId: string, language: string) {
+/**
+ * Tells an owner they are approved, in the language they chose in the chat (the form's language if they never chatted):
+ * an ordinary message within 24 hours of their last one, the template after that.
+ */
+export async function tellOwnerApproved(clientId: number, waId: string, formLanguage: string) {
+  const [chosen] = await sql<{ language: string | null }[]>`
+    SELECT s.language FROM rental.chat_state s JOIN contacts c ON c.id = s.contact_id WHERE c.client_id = ${clientId} AND c.wa_id = ${waId}`;
+  const language = chosen?.language ?? formLanguage;
   const lang = isLang(language) ? language : "ml";
   const [chatOpen] = await sql<{ phone_number_id: string }[]>`
     SELECT m.phone_number_id FROM contacts c JOIN messages m ON m.contact_id = c.id AND m.direction = 'in'

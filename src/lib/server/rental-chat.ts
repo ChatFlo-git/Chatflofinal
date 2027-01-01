@@ -93,10 +93,10 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
   // Anything else gets the two buttons again, except in the middle of a conversation.
   if (!greeting) {
     const [last] = await sql<{ person: boolean; asked: boolean; thanked: boolean }[]>`
-      SELECT COALESCE(bool_or(sent_by = 'dashboard'), false) AS person,
+      SELECT COALESCE(bool_or(sent_by = 'dashboard' AND created_at > now() - interval '30 minutes'), false) AS person,
              COALESCE((array_agg(body ORDER BY created_at DESC, id DESC))[1] = ${chat[now.language].customer}, false) AS asked,
              COALESCE((array_agg(body ORDER BY created_at DESC, id DESC))[1] = ${chat[now.language].customerReceived}
-               AND max(created_at) > now() - interval '1 hour', false) AS thanked
+               AND max(created_at) > now() - interval '5 minutes', false) AS thanked
       FROM messages WHERE contact_id = ${m.contactId} AND direction = 'out' AND status <> 'failed' AND created_at > now() - interval '24 hours'`;
     if (last.person) return false; // someone is answering them from /admin
     if (last.asked) {
