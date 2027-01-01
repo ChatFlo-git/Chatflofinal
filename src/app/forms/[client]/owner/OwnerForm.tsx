@@ -271,6 +271,9 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, initialLang, this
       if (!res.ok) throw new Error(String(res.status));
       setStatus("done");
       window.scrollTo(0, 0);
+      // Phones: go back to the chat by itself. Must follow the tap within a few seconds or the browser blocks it;
+      // whatsapp:// (not wa.me) so that a blocked attempt leaves this page and its button in place.
+      if (/Android|iPhone|iPad/i.test(navigator.userAgent)) setTimeout(() => { window.location.href = `whatsapp://send?phone=${whatsapp}`; }, 1500);
     } catch {
       setStatus("failed");
     }
@@ -302,7 +305,7 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, initialLang, this
         <div role="status" className="mx-auto max-w-xl px-4 pt-10">
           <h1 className="text-2xl font-bold">✅ {t.doneTitle}</h1>
           <p className="mt-3 text-lg">{t.doneText}</p>
-          <a href={`https://wa.me/${whatsapp}`} className="mt-6 inline-flex min-h-12 items-center rounded-xl bg-[#F5B800] px-6 font-bold text-[#161616]">{t.back}</a>
+          <a href={`https://wa.me/${whatsapp}`} className="mt-6 flex min-h-14 items-center justify-center rounded-xl bg-[#F5B800] px-6 text-center text-lg font-bold text-[#161616]">{t.back}</a>
         </div>
       ) : (
         <form ref={formRef} onSubmit={submit} noValidate className="mx-auto max-w-xl space-y-6 px-4 pt-6">
