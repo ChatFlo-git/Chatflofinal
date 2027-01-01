@@ -155,3 +155,6 @@ Any other message shows the two buttons again, except while the customer is send
 Approving an owner sends them a WhatsApp message; see "Approval message" on the Machine owners page.
 Wording is in `src/content/yanthram/chat.ts`. Needs the `rental` tables from `db/schema.sql`; until they
 exist, the client's ordinary auto-replies run instead. Other clients are not affected.
+
+After the form, the owner is asked on WhatsApp where each machine is kept (wording: `src/content/yanthram/owner-setup.ts`).
+The pin shows on the Machine owners page. An owner who stops halfway gets the same question with their next message.

@@ -75,6 +75,9 @@ export default async function OwnersPage({ params }: { params: Promise<{ id: str
                     {rates(m)} · operator: {m.operator ? "yes" : "no"} · goes to: {TRAVEL[m.travel]}
                     {m.transport_charge && ` · transport ${m.transport_charge}`}
                   </span>
+                  {m.lat != null && m.lng != null
+                    ? <a className="text-brand-700 underline" href={`https://www.google.com/maps/search/?api=1&query=${m.lat},${m.lng}`} target="_blank" rel="noopener">📍 Open location on the map</a>
+                    : <span className="text-red-700">No location yet</span>}
                   {m.submitted_name !== o.name && <span className="block text-red-700">Sent later under the name “{m.submitted_name}”</span>}
                 </li>
               ))}

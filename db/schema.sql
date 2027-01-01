@@ -155,3 +155,8 @@ CREATE TABLE IF NOT EXISTS rental.chat_state (
   asked_at   TIMESTAMPTZ,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Where each machine is kept: the pin the owner sent on WhatsApp after the form.
+ALTER TABLE rental.owner_machines ADD COLUMN IF NOT EXISTS lat        DOUBLE PRECISION;
+ALTER TABLE rental.owner_machines ADD COLUMN IF NOT EXISTS lng        DOUBLE PRECISION;
+ALTER TABLE rental.owner_machines ADD COLUMN IF NOT EXISTS located_at TIMESTAMPTZ;

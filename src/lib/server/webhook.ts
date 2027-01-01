@@ -131,7 +131,7 @@ async function handleMessagesChange(change: Change) {
     if (owner.status !== "active") continue;
     await runAutomation({
       clientId, wabaId: owner.waba_id, phoneNumberId, from: m.from, type: m.type, text: body,
-      replyId: m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id ?? null,
+      replyId: m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id ?? null, pin: m.location ?? null,
       contactId: contact.id, optedOut: contact.opted_out, previousInbound,
     });
   }
@@ -164,6 +164,7 @@ async function runAutomation(a: {
   type: string;
   text: string | null;
   replyId: string | null;
+  pin: { latitude: number; longitude: number } | null;
   contactId: number;
   optedOut: boolean;
   previousInbound: Date | null;

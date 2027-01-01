@@ -1,6 +1,7 @@
 import { sql } from "./db";
 import type { NewTemplate } from "./graph";
 import { send } from "./messaging";
+import { nextOwnerQuestion } from "./owner-setup";
 import {
   MAX_MACHINES, OLDEST_YEAR, OTHER, TRAVEL, districts, indianMobile, isLang, machines, strings, type Lang,
 } from "@/content/yanthram/owner-form";
@@ -128,27 +129,33 @@ export async function saveOwner(wabaId: string, o: OwnerInput) {
   return { clientId: client.id, isNew: added > 0 };
 }
 
-const MAX_CONFIRMATIONS_PER_DAY = 5;
+const MAX_CONFIRMATIONS_PER_DAY = 10;
 
 /**
- * "Registration received" in the WhatsApp chat. Only when that number wrote to us in the last
+ * "Registration received" in the WhatsApp chat, then the first question about the machines. Only when that number wrote to us in the last
  * 24 hours: WhatsApp allows ordinary messages only then (later needs an approved template).
  * The form is public, so nothing typed into it is repeated here: only names from our own machine list.
  */
 export async function confirmRegistration(clientId: number, o: OwnerInput) {
-  const [chat] = await sql<{ phone_number_id: string }[]>`
-    SELECT m.phone_number_id FROM contacts c JOIN messages m ON m.contact_id = c.id AND m.direction = 'in'
+  const [open] = await sql<{ contact_id: number; phone_number_id: string }[]>`
+    SELECT c.id AS contact_id, m.phone_number_id FROM contacts c JOIN messages m ON m.contact_id = c.id AND m.direction = 'in'
     WHERE c.client_id = ${clientId} AND c.wa_id = ${o.waId} AND NOT c.opted_out AND c.last_inbound_at > now() - interval '24 hours'
       AND (SELECT count(*) FROM messages x WHERE x.contact_id = c.id AND x.direction = 'out' AND x.sent_by = 'auto_reply'
              AND x.body LIKE '✅ %' AND x.created_at > now() - interval '24 hours') < ${MAX_CONFIRMATIONS_PER_DAY}
     ORDER BY m.created_at DESC LIMIT 1`;
-  if (!chat) return;
+  if (!open) return;
   const t = strings[o.language];
   const names = o.machines.map((m) => `• ${machines.find((x) => x.code === m.typeCode)?.name[o.language] ?? t.otherMachine}`);
-  await send({
-    clientId, phoneNumberId: chat.phone_number_id, to: o.waId, sentBy: "auto_reply",
-    message: { type: "text", text: `✅ ${t.doneTitle}\n\n${names.join("\n")}\n\n${t.doneText}` },
-  });
+  const say = (message: Parameters<typeof send>[0]["message"]) => send({ clientId, phoneNumberId: open.phone_number_id, to: o.waId, sentBy: "auto_reply", message });
+  await say({ type: "text", text: `✅ ${t.doneTitle}\n\n${names.join("\n")}\n\n${t.doneText}` });
+
+  // From here their answers in the chat are an owner's, in the language they chose there (else the form's).
+  const [state] = await sql<{ language: string }[]>`
+    INSERT INTO rental.chat_state (contact_id, client_id, language, role) VALUES (${open.contact_id}, ${clientId}, ${o.language}, 'owner')
+    ON CONFLICT (contact_id) DO UPDATE SET role = 'owner', language = COALESCE(rental.chat_state.language, EXCLUDED.language), updated_at = now()
+    RETURNING language`;
+  const question = await nextOwnerQuestion(clientId, o.waId, isLang(state.language) ? state.language : o.language);
+  if (question) await say(question);
 }
 
 export interface OwnerRow {
@@ -157,6 +164,7 @@ export interface OwnerRow {
 export interface OwnerMachineRow {
   id: number; owner_id: number; submitted_name: string; type_code: string; type_other: string | null; company: string | null; model: string | null; year: number | null;
   rate_hour: string | null; rate_day: string | null; rate_trip: string | null; operator: boolean; travel: string; transport_charge: string | null; created_at: Date;
+  lat?: number | null; lng?: number | null;
 }
 
 /** Newest activity first, those waiting for a check on top. Null when the tables are not there yet. */
