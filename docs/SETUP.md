@@ -158,3 +158,6 @@ exist, the client's ordinary auto-replies run instead. Other clients are not aff
 
 After the form, the owner is asked on WhatsApp where each machine is kept (wording: `src/content/yanthram/owner-setup.ts`).
 The pin shows on the Machine owners page. An owner who stops halfway gets the same question with their next message.
+
+The form button in the chat carries the owner's number, sealed (`src/lib/server/form-link.ts`), for 24 hours, so it is not typed.
+The plain link `/forms/yanthram/owner` still asks for the number.

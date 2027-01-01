@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { ownerForms } from "@/content/yanthram/owner-form";
-import { confirmRegistration, FormError, isMissingTable, parseOwnerForm, saveOwner } from "@/lib/server/owners";
+import { confirmRegistration, FormError, formClient, isMissingTable, parseOwnerForm, saveOwner } from "@/lib/server/owners";
 
 export const runtime = "nodejs";
 
@@ -22,10 +22,12 @@ export async function POST(request: Request, ctx: { params: Promise<{ client: st
   if (body?.website) return Response.json({ ok: true });
 
   try {
-    const owner = parseOwnerForm(body);
-    const saved = await saveOwner(form.wabaId, owner);
+    const clientId = await formClient(form.wabaId);
+    if (!clientId) throw new FormError("This form is not connected yet.", 503);
+    const owner = parseOwnerForm(body, clientId);
+    const saved = await saveOwner(clientId, owner);
     // The registration is safe by now; a message that cannot be sent must not show as a failed form.
-    if (saved.isNew) after(() => confirmRegistration(saved.clientId, owner).catch((e) => console.error("[owner-form] confirmation not sent", (e as Error).message)));
+    if (saved.isNew) after(() => confirmRegistration(clientId, owner).catch((e) => console.error("[owner-form] confirmation not sent", (e as Error).message)));
     return Response.json({ ok: true });
   } catch (e) {
     if (e instanceof FormError) return Response.json({ error: e.message }, { status: e.status });

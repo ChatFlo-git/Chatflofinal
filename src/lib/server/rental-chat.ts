@@ -1,5 +1,6 @@
 import { sql } from "./db";
 import { send, type OutgoingMessage } from "./messaging";
+import { sealNumber } from "./form-link";
 import { nextOwnerQuestion, ownerPlace } from "./owner-setup";
 import { isMissingTable } from "./owners";
 import { isLang, ownerForms, type Lang } from "@/content/yanthram/owner-form";
@@ -181,7 +182,7 @@ async function ownerMessage(m: Incoming, slug: string, lang: Lang): Promise<Outg
     interactive: {
       type: "cta_url",
       body: { text: body },
-      action: { name: "cta_url", parameters: { display_text: t.ownerButton, url: `${site.url}/forms/${slug}/owner?lang=${lang}` } },
+      action: { name: "cta_url", parameters: { display_text: t.ownerButton, url: `${site.url}/forms/${slug}/owner?lang=${lang}&n=${encodeURIComponent(sealNumber(m.clientId, m.from))}` } },
     },
   };
 }

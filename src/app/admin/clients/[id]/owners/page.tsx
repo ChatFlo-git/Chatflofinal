@@ -64,6 +64,11 @@ export default async function OwnersPage({ params }: { params: Promise<{ id: str
                 <p className="text-sm text-ink-600">
                   {o.place}, {districts.find((d) => d.id === o.district)?.name.en ?? o.district} · {LANG_NAMES[o.language] ?? o.language} · {o.created_at.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
                 </p>
+                <p className={`text-sm ${o.last_wrote ? "text-ink-600" : "font-semibold text-red-700"}`}>
+                  {o.last_wrote
+                    ? `Last wrote on WhatsApp: ${o.last_wrote.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}`
+                    : "This number has never written to you on WhatsApp. It may be typed wrong."}
+                </p>
               </div>
               <OwnerStatusButtons clientId={id} ownerId={o.id} status={o.status} />
             </div>

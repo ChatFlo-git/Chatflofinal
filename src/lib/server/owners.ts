@@ -1,5 +1,6 @@
 import { sql } from "./db";
 import type { NewTemplate } from "./graph";
+import { openNumber } from "./form-link";
 import { send } from "./messaging";
 import { nextOwnerQuestion } from "./owner-setup";
 import {
@@ -48,11 +49,13 @@ function oneOf<T extends string>(v: unknown, list: readonly T[], field: string):
 }
 
 /** Checks a submitted form. Throws FormError on anything unexpected. */
-export function parseOwnerForm(body: unknown): OwnerInput {
+/** `clientId` opens the sealed number of a form that was opened from the chat. */
+export function parseOwnerForm(body: unknown, clientId: number): OwnerInput {
   const b = obj(body);
   if (b.consent !== true) throw new FormError("Permission is required.");
   if (typeof b.submissionId !== "string" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(b.submissionId)) throw new FormError("Bad value: submissionId");
-  const waId = indianMobile(b.whatsapp);
+  // Two days here, one day when the page opens: a form left open overnight can still be sent.
+  const waId = b.sealed ? openNumber(clientId, b.sealed, 48 * 3600 * 1000) : indianMobile(b.whatsapp);
   if (!waId) throw new FormError("Bad value: whatsapp");
   const alt = optional(b.altPhone, "altPhone", 20);
   const altPhone = alt ? indianMobile(alt) : null;
@@ -98,11 +101,15 @@ export function parseOwnerForm(body: unknown): OwnerInput {
   };
 }
 
-/** Returns the client, and whether anything new was saved (a retry of the same form saves nothing). */
-export async function saveOwner(wabaId: string, o: OwnerInput) {
+/** The client a form belongs to. */
+export async function formClient(wabaId: string): Promise<number | null> {
   const [client] = await sql<{ id: number }[]>`SELECT id FROM clients WHERE waba_id = ${wabaId} AND status = 'active'`;
-  if (!client) throw new FormError("This form is not connected yet.", 503);
+  return client?.id ?? null;
+}
 
+/** Returns whether anything new was saved (a retry of the same form saves nothing). */
+export async function saveOwner(clientId: number, o: OwnerInput) {
+  const client = { id: clientId };
   let added = 0;
   await sql.begin(async (tx) => {
     // Take the owner's row first: two forms for one number then wait for each other.
@@ -126,7 +133,7 @@ export async function saveOwner(wabaId: string, o: OwnerInput) {
       added += rows.length;
     }
   });
-  return { clientId: client.id, isNew: added > 0 };
+  return { isNew: added > 0 };
 }
 
 const MAX_CONFIRMATIONS_PER_DAY = 10;
@@ -160,6 +167,7 @@ export async function confirmRegistration(clientId: number, o: OwnerInput) {
 
 export interface OwnerRow {
   id: number; wa_id: string; name: string; alt_phone: string | null; district: string; place: string; language: Lang; status: string; created_at: Date;
+  last_wrote: Date | null;
 }
 export interface OwnerMachineRow {
   id: number; owner_id: number; submitted_name: string; type_code: string; type_other: string | null; company: string | null; model: string | null; year: number | null;
@@ -171,7 +179,7 @@ export interface OwnerMachineRow {
 export async function listOwners(clientId: number): Promise<{ owners: OwnerRow[]; machines: OwnerMachineRow[] } | null> {
   try {
     const owners = await sql<OwnerRow[]>`
-      SELECT id, wa_id, name, alt_phone, district, place, language, status, created_at FROM rental.machine_owners
+      SELECT o.*, (SELECT c.last_inbound_at FROM contacts c WHERE c.client_id = o.client_id AND c.wa_id = o.wa_id) AS last_wrote FROM rental.machine_owners o
       WHERE client_id = ${clientId} ORDER BY (status = 'pending') DESC, updated_at DESC LIMIT 200`;
     const list = owners.length
       ? await sql<OwnerMachineRow[]>`SELECT * FROM rental.owner_machines WHERE owner_id IN ${sql(owners.map((o) => o.id))} ORDER BY created_at, position`
@@ -218,8 +226,15 @@ export async function tellOwnerApproved(clientId: number, waId: string, formLang
     ORDER BY m.created_at DESC LIMIT 1`;
   const [number] = chatOpen ? [chatOpen] : await sql<{ phone_number_id: string }[]>`SELECT phone_number_id FROM phone_numbers WHERE client_id = ${clientId} ORDER BY id LIMIT 1`;
   if (!number) throw new Error("No WhatsApp number is connected.");
-  await send({
-    clientId, phoneNumberId: number.phone_number_id, to: waId, sentBy: "auto_reply",
-    message: chatOpen ? { type: "text", text: chat[lang].ownerApproved } : { type: "template", templateName: APPROVED_TEMPLATE, language: lang },
-  });
+  try {
+    await send({
+      clientId, phoneNumberId: number.phone_number_id, to: waId, sentBy: "auto_reply",
+      message: chatOpen ? { type: "text", text: chat[lang].ownerApproved } : { type: "template", templateName: APPROVED_TEMPLATE, language: lang },
+    });
+  } catch (e) {
+    const missing = /132001/.test((e as Error).message);
+    throw missing
+      ? new Error(`+${waId} has not written to you on WhatsApp in the last 24 hours, and the approval template is not ready yet. Check that this is the number they chat from, and ask them to send "Hi".`)
+      : e;
+  }
 }

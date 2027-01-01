@@ -186,12 +186,15 @@ function MachineFields({ t, lang, m, prefix, errors, set, thisYear }: {
 
 const rupees = (v: string) => Number(v.replace(/[₹,\s]/g, ""));
 
-export function OwnerForm({ slug, brand, whatsapp, privacyUrl, initialLang, thisYear }: {
+export function OwnerForm({ slug, brand, whatsapp, privacyUrl, chatNumber, initialLang, thisYear }: {
+  /** Set when the form was opened from the chat: the number is known and is not asked. */
+  chatNumber: { sealed: string; last4: string } | null;
   slug: string; brand: string; whatsapp: string; privacyUrl: string; initialLang: Lang; thisYear: number;
 }) {
   const [lang, setLang] = useState<Lang>(initialLang);
   const t = strings[lang];
   const [owner, setOwner] = useState({ name: "", whatsapp: "", altPhone: "", district: "", place: "" });
+  const [fromChat, setFromChat] = useState(chatNumber);
   const [list, setList] = useState<MachineState[]>([blank(0)]);
   const [consent, setConsent] = useState(false);
   const [website, setWebsite] = useState("");
@@ -215,7 +218,7 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, initialLang, this
   function validate() {
     const e: Record<string, keyof Strings> = {};
     for (const k of ["name", "district", "place"] as const) if (!owner[k].trim()) e[k] = "errRequired";
-    if (!indianMobile(owner.whatsapp)) e.whatsapp = "errPhone";
+    if (!fromChat && !indianMobile(owner.whatsapp)) e.whatsapp = "errPhone";
     if (owner.altPhone.trim() && !indianMobile(owner.altPhone)) e.altPhone = "errPhone";
     for (const m of list) {
       const need = (k: keyof MachineState) => { if (!String(m[k]).trim()) e[`m${m.key}.${k}`] = "errRequired"; };
@@ -257,7 +260,7 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, initialLang, this
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          submissionId: submissionId.current, language: lang, consent, website, ...owner,
+          submissionId: submissionId.current, language: lang, consent, website, ...owner, sealed: fromChat?.sealed,
           machines: list.map((m) => ({
             typeCode: m.typeCode, typeOther: m.typeOther,
             company: m.company === OTHER ? m.companyOther : m.company,
@@ -312,7 +315,15 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, initialLang, this
           <section className="space-y-5 rounded-2xl border border-[#e0dace] bg-[#fdfcf9] p-4">
             <h2 className="text-xl font-bold">{t.yourDetails}</h2>
             <Input t={t} name="name" title={t.name} value={owner.name} onChange={(name) => setO({ name })} error={shown.name} autoComplete="name" maxLength={80} />
-            <Input t={t} name="whatsapp" title={t.whatsapp} value={owner.whatsapp} onChange={(v) => setO({ whatsapp: v })} error={shown.whatsapp} type="tel" inputMode="tel" autoComplete="tel" maxLength={20} />
+            {fromChat ? (
+              <div>
+                <p className={label}>{t.whatsapp}</p>
+                <div className="mt-1 flex min-h-12 items-center justify-between gap-3 rounded-xl bg-[#ece7db] px-3">
+                  <span className="text-base">✅ •••••• {fromChat.last4}</span>
+                  <button type="button" className="min-h-10 px-2 text-sm font-semibold underline" onClick={() => setFromChat(null)}>{t.change}</button>
+                </div>
+              </div>
+            ) : <Input t={t} name="whatsapp" title={t.whatsapp} value={owner.whatsapp} onChange={(v) => setO({ whatsapp: v })} error={shown.whatsapp} type="tel" inputMode="tel" autoComplete="tel" maxLength={20} />}
             <Input t={t} name="altPhone" title={t.altPhone} optional value={owner.altPhone} onChange={(altPhone) => setO({ altPhone })} error={shown.altPhone} type="tel" inputMode="tel" autoComplete="off" maxLength={20} />
             <Select t={t} name="district" title={t.district} value={owner.district} onChange={(district) => setO({ district })} error={shown.district} options={districts.map((d) => ({ value: d.id, label: d.name[lang] }))} />
             <Input t={t} name="place" title={t.place} value={owner.place} onChange={(place) => setO({ place })} error={shown.place} maxLength={80} />
