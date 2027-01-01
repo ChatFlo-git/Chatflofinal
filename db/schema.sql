@@ -144,3 +144,14 @@ ALTER TABLE rental.owner_machines DROP COLUMN IF EXISTS rate;
 ALTER TABLE rental.owner_machines DROP COLUMN IF EXISTS rate_unit;
 ALTER TABLE rental.owner_machines DROP COLUMN IF EXISTS min_hire;
 ALTER TABLE rental.owner_machines DROP COLUMN IF EXISTS diesel;
+
+-- Where each WhatsApp contact is in the opening menu (language, then customer or owner).
+CREATE TABLE IF NOT EXISTS rental.chat_state (
+  contact_id BIGINT PRIMARY KEY REFERENCES public.contacts(id) ON DELETE CASCADE,
+  client_id  BIGINT NOT NULL REFERENCES public.clients(id) ON DELETE CASCADE,
+  language   TEXT,                                          -- ml | en | ta | hi | kn
+  role       TEXT,                                          -- customer | owner
+  asks       INT NOT NULL DEFAULT 0,                        -- times the open question was sent without an answer
+  asked_at   TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

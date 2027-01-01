@@ -144,3 +144,11 @@ signup, and using that token from then on.
 - Run `db/schema.sql` once before using it (Neon → SQL Editor, or `npm run db:migrate`). Until then the form shows "Could not send".
 - Check owners at `/admin/clients/<id>/owners`. The WhatsApp number is typed by the owner, not proven, so contact them before approving. A repeat registration for a number only adds machines.
 - The machine list is `src/content/yanthram/machines.json`; wording, districts and settings are in `owner-form.ts` beside it. Never change a machine's `code`: saved machines refer to it.
+
+## Yanthram's opening menu on WhatsApp
+
+A new contact gets the language menu, then "I need a machine / I own a machine", then either the list
+of details to send (customer) or a button to the registration form (owner). After that a person replies
+in `/admin`. Typing `language` opens the language menu again; `machine` and `register` switch roles.
+Wording is in `src/content/yanthram/chat.ts`. Needs the `rental` tables from `db/schema.sql`; until they
+exist, the client's ordinary auto-replies run instead. Other clients are not affected.
