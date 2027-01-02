@@ -165,7 +165,7 @@ function machineCard(m: OwnedMachine, lang: Lang): OutgoingMessage {
   return buttons(body, [button(`own:edit-${m.id}`, iconButton(lang, "edit")), button(`own:move-${m.id}`, iconButton(lang, "move")), button(`own:delete-${m.id}`, iconButton(lang, "remove"))]);
 }
 
-/** False when it has a confirmed booking ahead. Customers waiting for this machine are told it is not free. */
+/** False when it has a confirmed booking ahead. It is no longer offered for open requests. */
 async function deleteMachine(clientId: number, waId: string, machineId: number) {
   const rows = await sql`
     UPDATE rental.owner_machines m SET deleted_at = now() FROM rental.machine_owners o
@@ -173,8 +173,8 @@ async function deleteMachine(clientId: number, waId: string, machineId: number) 
       AND NOT EXISTS (SELECT 1 FROM rental.requests r WHERE r.machine_id = m.id AND r.status = 'confirmed' AND r.needed_on >= ${dayIn(0)}::date) RETURNING m.id`;
   if (!rows.length) return false;
   const open = await sql<{ id: number }[]>`
-    SELECT f.id FROM rental.offers f JOIN rental.requests r ON r.id = f.request_id WHERE f.machine_id = ${machineId} AND f.status = 'asked' AND r.status = 'new'`;
-  for (const f of open) await answerJob(clientId, f.id, false, waId);
+    SELECT f.id FROM rental.offers f JOIN rental.requests r ON r.id = f.request_id WHERE f.machine_id = ${machineId} AND f.status IN ('asked', 'yes') AND r.status = 'new'`;
+  for (const f of open) await (await answerJob(clientId, f.id, false, waId))?.update();
   return true;
 }
 

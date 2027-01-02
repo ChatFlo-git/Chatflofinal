@@ -162,13 +162,16 @@ The pin shows on the Machine owners page. An owner who stops halfway gets the sa
 The form button in the chat carries the owner's number, sealed (`src/lib/server/form-link.ts`), for 24 hours, so it is not typed.
 The plain link `/forms/yanthram/owner` still asks for the number.
 
-A customer is asked for the machine, the date and the site, then sees free machines of approved owners within 20 km
-(`RADIUS_KM` and the wording: `src/content/yanthram/booking.ts`; the steps: `src/lib/server/booking.ts`). Owner names and numbers
-are never shown to customers, only on the Customer requests page. Owners switch a machine between free and busy from "I have a machine".
+A customer is asked for the machine, the date and the site (`src/lib/server/booking.ts`, wording and `RADIUS_KM`: `src/content/yanthram/booking.ts`). Then
+(`src/lib/server/jobs.ts`, wording and the two times: `src/content/yanthram/jobs.ts`):
+1. All approved owners of a free machine within 20 km (the 10 nearest machines) are asked at once: available or not.
+2. After 5 minutes the owners who have not answered are sent to the number set on the Customer requests page, to be called. Their answer can be entered there.
+3. When everyone has answered, or after 20 minutes, the customer gets the available machines. A later "available" sends a new list.
+4. The machine they choose is kept for that day. Its owner is told, and so are the others who were available.
+Owner names and numbers are never shown to customers. Owners mark busy days on the calendar page; busy machines are not asked.
 
-Availability: an owner marks busy days on the calendar page, or a machine as busy until they change it. When a customer picks a machine, its owner is asked
-on WhatsApp (`src/lib/server/jobs.ts`, wording `src/content/yanthram/jobs.ts`); "yes" keeps it for that day. An owner who last wrote more than 24 hours ago
-gets the `job_request` template, which Meta must approve first; until then the Customer requests page says to call, and you can enter the answer there.
+The two timers run on Vercel Workflows (`src/workflows/wait-for-owners.ts`), which needs no setup. If a timer fails, the next message or visit to Customer requests catches up.
+People who last wrote more than 24 hours ago get a template instead, which Meta must approve first.
 
 All templates a rental client needs are on the "Messages for approval" page (`src/lib/server/rental-templates.ts`), with one button that sends the missing ones to Meta.
 

@@ -1,8 +1,9 @@
 import { sql } from "./db";
+import { start } from "workflow/api";
 import { send, type OutgoingMessage } from "./messaging";
 import { sealNumber } from "./form-link";
 import { bookingStep, firstAfterResult, openBookingQuestion, startBooking } from "./booking";
-import { answerJob, openJobQuestion, pickMachine } from "./jobs";
+import { answerJob, listAgain, openJobQuestion, openRequest, pickMachine, runDue } from "./jobs";
 import { ownerAction, ownerMenu } from "./owner-menu";
 import { movedPlace, nextOwnerQuestion, orNothing, ownerPlace } from "./owner-setup";
 import { isMissingTable } from "./owners";
@@ -10,6 +11,7 @@ import { isLang, ownerForms, type Lang } from "@/content/yanthram/owner-form";
 import { asksForDeletion, asksForLanguage, chat, intendedRole, isGreeting, languageMenu, namedLanguage, numberedLanguage, switchesRole, type Role } from "@/content/yanthram/chat";
 import { machinesAskedFor } from "@/content/yanthram/booking";
 import { site } from "@/content/site";
+import { waitForOwners } from "@/workflows/wait-for-owners";
 
 // Opening menu for rental clients on WhatsApp: language → customer or owner →
 // the booking steps (booking.ts), or the registration form and the owner's machines
@@ -44,7 +46,9 @@ export async function handleRentalChat(m: Incoming): Promise<boolean> {
   const slug = Object.keys(ownerForms).find((s) => ownerForms[s].wabaId === m.wabaId);
   if (!slug || m.type === "reaction" || m.type === "unsupported" || m.type === "system") return false;
   try {
-    return await step(m, slug);
+    const done = await step(m, slug);
+    await runDue(m.clientId);
+    return done;
   } catch (e) {
     if (isMissingTable(e)) {
       console.error("[rental-chat] database tables missing: run db/schema.sql");
@@ -77,6 +81,7 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
     if (r) {
       await sql`UPDATE rental.chat_state SET language = COALESCE(language, ${r.lang}), role = COALESCE(role, 'owner'), updated_at = now() WHERE contact_id = ${m.contactId}`;
       await say(r.message);
+      await r.update();
       return true;
     }
   }
@@ -148,12 +153,30 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
       return true;
     }
   }
+  if (tap === "list" && /^\d{1,15}$/.test(value)) {
+    const answer = await listAgain(m.clientId, m.contactId, Number(value), now.language);
+    if (answer) {
+      for (const message of answer) await say(message);
+      return true;
+    }
+  }
+  /** Sends the answer of a booking step; with the last one, all owners nearby are asked. */
+  const sendStep = async (answer: NonNullable<Awaited<ReturnType<typeof bookingStep>>>) => {
+    for (const message of answer.messages) await say(message);
+    if (!answer.completed) return;
+    const { first, ask } = await openRequest(m.clientId, answer.completed, now.language!);
+    for (const message of first) await say(message);
+    if (!ask) return;
+    await ask();
+    // Without the timer, runDue does its work at the next message or visit to /admin.
+    await start(waitForOwners, [m.clientId, answer.completed]).catch((e) => console.error("[rental-chat] timer not started", (e as Error).message));
+  };
   // A customer's tap or pin. What they type is looked at further down, after checking nobody is chatting with them.
   const booked = () => bookingStep(m.clientId, m.contactId, now.language!, { tap, value: value ?? "", pin: m.pin, text: m.replyId ? "" : (m.text ?? "") });
   if (now.role === "customer" && (m.pin || tap === "mc" || tap === "day")) {
     const answer = await booked();
     if (answer) {
-      for (const message of answer.messages) await say(message);
+      await sendStep(answer);
       return true;
     }
   }
@@ -183,7 +206,7 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
     if (last.person) return false; // someone is answering them from /admin
     const answer = now.role === "customer" ? await booked() : null;
     if (answer) {
-      if (answer.moved || (await mayAsk(m.contactId, startOver))) for (const message of answer.messages) await say(message);
+      if (answer.moved || (await mayAsk(m.contactId, startOver))) await sendStep(answer);
       return true;
     }
     if (last.asked || (now.role === "customer" && (await firstAfterResult(m.contactId)))) {

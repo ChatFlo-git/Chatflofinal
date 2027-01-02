@@ -5,7 +5,7 @@ import { machineLabel, madeBy, orNothing } from "./owner-setup";
 import { booking, findMachines, matchRows, plainName, popularRows, RADIUS_KM } from "@/content/yanthram/booking";
 import { machines, OTHER, type Lang, type Machine } from "@/content/yanthram/owner-form";
 
-// A customer books on WhatsApp: machine → date → site, then sees what is free nearby.
+// A customer books on WhatsApp: machine → date → site. Then the owners nearby are asked (jobs.ts).
 // The open question is always the first thing still empty in their draft.
 
 interface Draft {
@@ -23,8 +23,8 @@ export interface BookingInput {
   /** As typed, not lower-cased. */
   text: string;
 }
-/** `moved` is false when we only ask the same question again. */
-type Answer = { messages: OutgoingMessage[]; moved: boolean };
+/** `moved` is false when we only ask the same question again. `completed` is the request that now has everything. */
+type Answer = { messages: OutgoingMessage[]; moved: boolean; completed?: number };
 
 const draftOf = async (contactId: number): Promise<Draft | null> => {
   const [d] = await sql<Draft[]>`
@@ -64,7 +64,9 @@ async function step(clientId: number, contactId: number, lang: Lang, i: BookingI
       UPDATE rental.requests SET type_code = ${x.type_code}, machine_text = ${x.machine_text}, needed_on = ${x.needed_on}::date, lat = ${x.lat}, lng = ${x.lng}, updated_at = now()
       WHERE id = ${x.id} AND status = 'draft'`;
     const open = question(x, lang);
-    return { messages: open ? [open] : await finish(clientId, x, lang), moved: true };
+    if (open) return { messages: [open], moved: true };
+    await sql`UPDATE rental.requests SET status = 'new', completed_at = now(), updated_at = now() WHERE id = ${x.id}`;
+    return { messages: [], moved: true, completed: x.id };
   };
 
   if (i.tap === "mc") {
@@ -183,8 +185,11 @@ const freeOn = (day: string) => sql`
   m.available AND m.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM rental.busy_days d WHERE d.machine_id = m.id AND d.day = ${day}::date)
   AND NOT EXISTS (SELECT 1 FROM rental.requests b WHERE b.machine_id = m.id AND b.needed_on = ${day}::date AND b.status = 'confirmed')`;
 
-/** Machines of approved owners within the radius, free on the day asked for, nearest first, without those whose owner said no. Straight-line distance: the road is longer. */
-export const nearbyMachines = (clientId: number, { id, type_code: typeCode, needed_on, lat, lng }: BookingRequest) => sql<NearbyMachine[]>`
+/**
+ * Machines of approved owners within the radius, free on the day asked for, nearest first. Straight-line distance: the road is longer.
+ * `free`: all but those whose owner said no. `available`: only those whose owner said yes for this request.
+ */
+export const nearbyMachines = (clientId: number, { id, type_code: typeCode, needed_on, lat, lng }: BookingRequest, which: "free" | "available" = "free") => sql<NearbyMachine[]>`
   SELECT * FROM (
     SELECT m.id, m.type_code, m.company, m.model, m.year, m.rate_hour, m.rate_day, m.rate_trip, m.operator,
            o.name AS owner_name, o.wa_id AS owner_wa, o.alt_phone AS owner_phone,
@@ -193,15 +198,10 @@ export const nearbyMachines = (clientId: number, { id, type_code: typeCode, need
     FROM rental.owner_machines m JOIN rental.machine_owners o ON o.id = m.owner_id
     WHERE o.client_id = ${clientId} AND o.status = 'approved' AND ${freeOn(needed_on)} AND m.located_at IS NOT NULL
       AND m.type_code = ${typeCode} AND m.type_code <> ${OTHER}
-      AND NOT EXISTS (SELECT 1 FROM rental.offers f WHERE f.request_id = ${id} AND f.machine_id = m.id AND f.status = 'no')
+      AND ${which === "available"
+        ? sql`EXISTS (SELECT 1 FROM rental.offers f WHERE f.request_id = ${id} AND f.machine_id = m.id AND f.status = 'yes')`
+        : sql`NOT EXISTS (SELECT 1 FROM rental.offers f WHERE f.request_id = ${id} AND f.machine_id = m.id AND f.status = 'no')`}
   ) near WHERE km <= ${RADIUS_KM} ORDER BY km, id LIMIT 10`;
-
-/** Saves the request and shows the free machines. */
-async function finish(clientId: number, d: Draft, lang: Lang): Promise<OutgoingMessage[]> {
-  await sql`UPDATE rental.requests SET status = 'new', completed_at = now(), updated_at = now() WHERE id = ${d.id}`;
-  const r = d as BookingRequest; // nothing is empty any more
-  return nearbyMessages(r, await nearbyMachines(clientId, r), lang);
-}
 
 /** The machines with a list to pick one from. Never the owner's name, number or exact place. */
 export function nearbyMessages(r: BookingRequest, found: NearbyMachine[], lang: Lang): OutgoingMessage[] {
@@ -244,6 +244,9 @@ export interface RequestRow extends BookingRequest {
   contact_id: number;
   wa_id: string;
   name: string | null;
+  asked_at: Date | null;
+  shown_at: Date | null;
+  machine_id: number | null;
   /** Free near the site on that day, and not asked yet. */
   nearby: NearbyMachine[];
   offers: OfferRow[];
@@ -261,7 +264,7 @@ export const listRequests = (clientId: number) =>
   orNothing(
     (async () => {
       const rows = await sql<Omit<RequestRow, "nearby" | "offers">[]>`
-        SELECT r.id, r.status, r.type_code, r.machine_text, r.needed_on::text, r.lat, r.lng, r.completed_at, r.contact_id, c.wa_id, c.name
+        SELECT r.id, r.status, r.type_code, r.machine_text, r.needed_on::text, r.lat, r.lng, r.completed_at, r.asked_at, r.shown_at, r.machine_id, r.contact_id, c.wa_id, c.name
         FROM rental.requests r JOIN contacts c ON c.id = r.contact_id
         WHERE r.client_id = ${clientId} AND r.status <> 'draft' ORDER BY r.completed_at DESC LIMIT 50`;
       const offers = rows.length
@@ -275,7 +278,7 @@ export const listRequests = (clientId: number) =>
         rows.map(async (r) => {
           const asked = offers.filter((f) => f.request_id === r.id);
           const near = r.status === "new" && r.needed_on >= dayIn(0) ? await nearbyMachines(clientId, r) : [];
-          return { ...r, offers: asked, nearby: near.filter((m) => !asked.some((f) => f.id === m.id && f.status === "asked")) };
+          return { ...r, offers: asked, nearby: near.filter((m) => !asked.some((f) => f.id === m.id && f.status !== "no")) };
         }),
       );
     })(),

@@ -186,7 +186,7 @@ CREATE INDEX IF NOT EXISTS requests_client_idx ON rental.requests(client_id, com
 -- Busy until the end of this day, then free again by itself. available = false means busy with no end date.
 ALTER TABLE rental.owner_machines ADD COLUMN IF NOT EXISTS busy_until DATE;
 
--- Request status is also 'confirmed' (the owner said yes: machine_id is busy on that day) or 'cancelled'.
+-- Request status is also 'confirmed' (the customer chose machine_id: it is busy on that day) or 'cancelled'.
 ALTER TABLE rental.requests ADD COLUMN IF NOT EXISTS machine_id BIGINT REFERENCES rental.owner_machines(id) ON DELETE SET NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS requests_one_job_a_day_idx ON rental.requests(machine_id, needed_on) WHERE status = 'confirmed';
 
@@ -195,7 +195,7 @@ CREATE TABLE IF NOT EXISTS rental.offers (
   id          BIGSERIAL PRIMARY KEY,
   request_id  BIGINT NOT NULL REFERENCES rental.requests(id) ON DELETE CASCADE,
   machine_id  BIGINT NOT NULL REFERENCES rental.owner_machines(id) ON DELETE CASCADE,
-  status      TEXT NOT NULL DEFAULT 'asked',                -- asked | yes | no | replaced (customer chose another, or taken)
+  status      TEXT NOT NULL DEFAULT 'asked',                -- asked | yes | no | replaced (the customer chose another)
   problem     TEXT,                                         -- why a WhatsApp message could not be sent, for /admin
   asked_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   answered_at TIMESTAMPTZ,
@@ -219,3 +219,14 @@ UPDATE rental.owner_machines SET busy_until = NULL WHERE busy_until IS NOT NULL;
 ALTER TABLE rental.owner_machines ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
 -- The machine whose new place the owner is about to send.
 ALTER TABLE rental.chat_state ADD COLUMN IF NOT EXISTS moving_machine_id BIGINT REFERENCES rental.owner_machines(id) ON DELETE SET NULL;
+
+-- All owners nearby are asked at once: when that was, when the founder got the list of owners to call, and when the customer got the list of machines.
+ALTER TABLE rental.requests ADD COLUMN IF NOT EXISTS asked_at   TIMESTAMPTZ;
+ALTER TABLE rental.requests ADD COLUMN IF NOT EXISTS alerted_at TIMESTAMPTZ;
+ALTER TABLE rental.requests ADD COLUMN IF NOT EXISTS shown_at   TIMESTAMPTZ;
+
+-- Settings of a rental client. alert_wa: the founder's WhatsApp number, digits only.
+CREATE TABLE IF NOT EXISTS rental.settings (
+  client_id BIGINT PRIMARY KEY REFERENCES public.clients(id) ON DELETE CASCADE,
+  alert_wa  TEXT
+);
