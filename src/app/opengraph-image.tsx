@@ -5,9 +5,6 @@ export const alt = `${site.name} — ${site.tagline}`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-// Without its emoji: an emoji here is downloaded from another site during every build, and the build fails when that site does not answer.
-const madeIn = site.madeIn.replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\u200d\ufe0f]/gu, "").replace(/\s+/g, " ").trim();
-
 export default function OpengraphImage() {
   return new ImageResponse(
     (
@@ -48,7 +45,7 @@ export default function OpengraphImage() {
         <div style={{ marginTop: 28, fontSize: 32, color: "#d6f3f1", maxWidth: 900 }}>
           Booking, reminders & payments on WhatsApp — for every business in India.
         </div>
-        <div style={{ marginTop: "auto", fontSize: 26, color: "#b0e7e4" }}>{madeIn}</div>
+        <div style={{ marginTop: "auto", fontSize: 26, color: "#b0e7e4" }}>{site.madeIn}</div>
       </div>
     ),
     { ...size },
