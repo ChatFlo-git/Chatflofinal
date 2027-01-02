@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { ownerMenu } from "@/content/yanthram/owner-menu";
 import {
   LANGS, LANG_NAMES, MAX_MACHINES, OLDEST_YEAR, OTHER, categories, districts, indianMobile, machines, strings, type Lang, type Strings,
 } from "@/content/yanthram/owner-form";
@@ -227,10 +228,12 @@ export function showFirstError(form: HTMLFormElement | null, e: Record<string, u
   (first?.closest("fieldset") ?? first)?.scrollIntoView({ block: "center" });
 }
 
-/** Phones only. Must follow a tap within a few seconds or the browser blocks it; whatsapp:// (not wa.me)
+/** Opens the chat by itself; true when it will try. Phones only. Must follow a tap within a few seconds or the browser blocks it; whatsapp:// (not wa.me)
  *  so that a blocked attempt leaves the page and its button in place. */
 export function backToChat(whatsapp: string) {
-  if (/Android|iPhone|iPad/i.test(navigator.userAgent)) setTimeout(() => { window.location.href = `whatsapp://send?phone=${whatsapp}`; }, 1500);
+  const phone = /Android|iPhone|iPad/i.test(navigator.userAgent);
+  if (phone) setTimeout(() => { window.location.href = `whatsapp://send?phone=${whatsapp}`; }, 1500);
+  return phone;
 }
 
 /** The dark top with the brand and the language buttons. */
@@ -267,6 +270,7 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, chatNumber, initi
   const [website, setWebsite] = useState("");
   const [errors, setErrors] = useState<Record<string, keyof Strings>>({});
   const [status, setStatus] = useState<"idle" | "sending" | "failed" | "done">("idle");
+  const [returning, setReturning] = useState(false);
   const nextKey = useRef(1);
   const submissionId = useRef("");
   const formRef = useRef<HTMLFormElement>(null);
@@ -317,7 +321,7 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, chatNumber, initi
       if (!res.ok) throw new Error(String(res.status));
       setStatus("done");
       window.scrollTo(0, 0);
-      backToChat(whatsapp);
+      setReturning(backToChat(whatsapp));
     } catch {
       setStatus("failed");
     }
@@ -338,6 +342,7 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, chatNumber, initi
         <div role="status" className="mx-auto max-w-xl px-4 pt-10">
           <h1 className="text-2xl font-bold">✅ {t.doneTitle}</h1>
           <p className="mt-3 text-lg">{t.doneText}</p>
+          {returning && <p className="mt-3 text-base text-[#524F4A]">{ownerMenu[lang].returning}</p>}
           <a href={`https://wa.me/${whatsapp}`} className="mt-6 flex min-h-14 items-center justify-center rounded-xl bg-[#F5B800] px-6 text-center text-lg font-bold text-[#161616]">{t.back}</a>
         </div>
       ) : (

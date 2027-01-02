@@ -5,8 +5,8 @@ import { site } from "@/content/site";
 import { dayIn, showDay, usableDay } from "./days";
 import { sql } from "./db";
 import { sealNumber } from "./form-link";
-import { answerJob } from "./jobs";
-import type { OutgoingMessage } from "./messaging";
+import { answerJob, reach } from "./jobs";
+import { send, type OutgoingMessage } from "./messaging";
 import { askForPlace, machineLabel, madeBy, orNothing } from "./owner-setup";
 import { parseMachine } from "./owners";
 
@@ -62,7 +62,7 @@ const link = (text: string, title: string, url: string): OutgoingMessage => ({
 const text = (t: string): OutgoingMessage => ({ type: "text", text: t });
 const cut = (s: string, max = 24) => (s.length <= max ? s : `${s.slice(0, max - 1)}…`);
 const shortName = (m: OwnedMachine, lang: Lang) => madeBy(m) || machineLabel(m, lang);
-const days = (list: string[], lang: Lang) => list.slice(0, 6).map((d) => showDay(d, lang, false)).join(" · ") + (list.length > 6 ? " …" : "");
+const days = (list: string[], lang: Lang, max = 6) => list.slice(0, max).map((d) => showDay(d, lang, false)).join(" · ") + (list.length > max ? " …" : "");
 
 function rates(m: OwnedMachine, lang: Lang) {
   const t = booking[lang];
@@ -208,19 +208,61 @@ const inAll = (m: OwnedMachine) => Object.fromEntries((Object.keys(words) as Lan
 export const calendarMachines = async (clientId: number, waId: string): Promise<CalendarMachine[]> =>
   (await ownedMachines(clientId, waId)).map((m) => ({ id: m.id, label: inAll(m), allBusy: !m.available, busy: m.busy, booked: m.booked }));
 
-/** Replaces the busy days of one machine. False when the machine is not theirs. */
-export async function saveCalendar(clientId: number, waId: string, machineId: number, allBusy: boolean, busy: unknown[]) {
-  // A day that passed since the page was opened is left out, not an error.
-  const good = [...new Set(busy.filter((d): d is string => typeof d === "string" && usableDay(d)))];
-  return sql.begin(async (tx) => {
-    const rows = await tx`
-      UPDATE rental.owner_machines m SET available = ${!allBusy} FROM rental.machine_owners o
-      WHERE m.id = ${machineId} AND o.id = m.owner_id AND o.client_id = ${clientId} AND o.wa_id = ${waId} AND o.status <> 'rejected' AND m.deleted_at IS NULL RETURNING m.id`;
-    if (!rows.length) return false;
-    await tx`DELETE FROM rental.busy_days WHERE machine_id = ${machineId}`;
-    if (good.length) await tx`INSERT INTO rental.busy_days ${tx(good.map((day) => ({ machine_id: machineId, day })))}`;
-    return true;
-  });
+export interface CalendarChange {
+  id: number;
+  allBusy: boolean;
+  busy: unknown[];
+}
+
+/** Replaces the busy days of these machines, all or none. False when one is not theirs. */
+export async function saveCalendar(clientId: number, waId: string, changes: CalendarChange[]) {
+  return sql
+    .begin(async (tx) => {
+      for (const { id, allBusy, busy } of changes) {
+        // A day that passed since the page was opened is left out, not an error.
+        const good = [...new Set(busy.filter((d): d is string => typeof d === "string" && usableDay(d)))];
+        const rows = await tx`
+          UPDATE rental.owner_machines m SET available = ${!allBusy} FROM rental.machine_owners o
+          WHERE m.id = ${id} AND o.id = m.owner_id AND o.client_id = ${clientId} AND o.wa_id = ${waId} AND o.status <> 'rejected' AND m.deleted_at IS NULL RETURNING m.id`;
+        if (!rows.length) throw new NotTheirs();
+        await tx`DELETE FROM rental.busy_days WHERE machine_id = ${id}`;
+        if (good.length) await tx`INSERT INTO rental.busy_days ${tx(good.map((day) => ({ machine_id: id, day })))}`;
+      }
+      return true;
+    })
+    .catch((e) => {
+      if (e instanceof NotTheirs) return false;
+      throw e;
+    });
+}
+class NotTheirs extends Error {}
+
+/** After the calendar or edit page is saved: what changed, in the chat. Only within 24 hours of their last message (WhatsApp rule). */
+export async function tellSaved(clientId: number, waId: string, what: "calendar" | "details", ids: number[]) {
+  const to = await reach(clientId, waId);
+  if (!to.open) return;
+  const t = words[to.lang];
+  const changed = (await ownedMachines(clientId, waId)).filter((m) => ids.includes(m.id)).slice(0, 10);
+  if (!changed.length) return;
+  const body =
+    what === "details"
+      ? [
+          `✅ *${t.detailsDone}*`,
+          changed.map((m) => [`🚜 ${machineLabel(m, to.lang)}${m.year ? `, ${m.year}` : ""}`, `💰 ${rates(m, to.lang).join(" · ")}`, `👷 ${m.operator ? booking[to.lang].withOperator : booking[to.lang].withoutOperator}`].join("\n")).join("\n\n"),
+          t.nowSeen,
+        ]
+      : [
+          `✅ *${t.calendarDone}*`,
+          ...changed.map((m) =>
+            [
+              `🚜 ${shortName(m, to.lang)}`,
+              ...(m.booked.length ? [`📅 ${t.booked.replace("{days}", days(m.booked, to.lang, 15))}`] : []),
+              !m.available ? `⛔ ${t.busyUntilYou}` : m.busy.length ? `⛔ ${t.busyDays.replace("{days}", days(m.busy, to.lang, 15))}` : `🟢 ${m.booked.length ? t.freeOther : t.freeAll}`,
+            ].join("\n"),
+          ),
+          ...(changed.some((m) => m.available && m.busy.length) ? [changed.length > 1 ? t.hiddenMany : t.hiddenOne] : []),
+        ];
+  await send({ clientId, phoneNumberId: to.phoneNumberId, to: waId, sentBy: "auto_reply", message: text(body.join("\n\n")) });
 }
 
 /** Saves the edit form. The type stays as it was checked: another type is a new machine. */
