@@ -6,8 +6,8 @@ import type { Lang } from "./owner-form";
 export type Role = "customer" | "owner";
 
 /**
- * One message for everyone: the language is not known yet. WhatsApp allows 3 buttons under a message,
- * so the first two languages get one each and the third opens the rest. Typing the number works too.
+ * For everyone: the language is not known yet. WhatsApp allows 3 buttons under a message, so the first
+ * three languages are under the menu and the others under a short second message. Typing the number works too.
  */
 export const languageMenu = {
   /** In public/. Shown above the welcome. */
@@ -17,8 +17,8 @@ export const languageMenu = {
   body: "Please select your preferred language:\nതുടരാൻ നിങ്ങളുടെ ഭാഷ തിരഞ്ഞെടുക്കുക:\nதொடர உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்:\nआगे बढ़ने के लिए अपनी भाषा चुनें:\nಮುಂದುವರಿಯಲು ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ:",
   tap: "Tap a button below, or type the number.",
   later: "To change it later, send: language",
-  more: "More languages",
-  moreBody: "Please select your language:",
+  /** The second message, in the languages it has buttons for. */
+  second: "अपनी भाषा चुनें / ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ",
   rows: [
     { lang: "ml", title: "മലയാളം", english: "Malayalam" },
     { lang: "en", title: "English", english: "" },
@@ -157,9 +157,7 @@ export const switchesRole = (t: string): Role | null => (ownerTexts.includes(t) 
 export const asksForDeletion = (t: string) => t.includes("delete my data");
 
 const tooLong = [
-  ...languageMenu.rows.map((r) => [r.title, 24] as const),
-  [languageMenu.more, 20] as const,
-  ...languageMenu.rows.slice(0, 2).map((r) => [r.title, 20] as const),
+    ...languageMenu.rows.map((r) => [r.title, 20] as const),
   ...Object.values(chat).flatMap((c) => [c.needMachine, c.ownMachine, c.ownerButton].map((s) => [s, 20] as const)),
 ].filter(([s, max]) => s.length > max);
 if (tooLong.length) throw new Error(`Longer than WhatsApp allows: ${tooLong.map(([s]) => s).join(", ")}`);
