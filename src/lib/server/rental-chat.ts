@@ -3,7 +3,8 @@ import { send, type OutgoingMessage } from "./messaging";
 import { sealNumber } from "./form-link";
 import { bookingStep, firstAfterResult, openBookingQuestion, startBooking } from "./booking";
 import { answerJob, openJobQuestion, pickMachine } from "./jobs";
-import { busyUntilQuestion, myMachines, nextOwnerQuestion, ownerPlace, setBusy } from "./owner-setup";
+import { ownerAction, ownerMenu } from "./owner-menu";
+import { movedPlace, nextOwnerQuestion, orNothing, ownerPlace } from "./owner-setup";
 import { isMissingTable } from "./owners";
 import { isLang, ownerForms, type Lang } from "@/content/yanthram/owner-form";
 import { asksForDeletion, asksForLanguage, chat, intendedRole, isGreeting, languageMenu, namedLanguage, numberedLanguage, switchesRole, type Role } from "@/content/yanthram/chat";
@@ -80,7 +81,7 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
     }
   }
 
-  if (asksForLanguage(text)) {
+  if (asksForLanguage(text) || (tap === "lang" && value === "menu")) {
     await askLanguage(say, !before.language);
     return true;
   }
@@ -103,6 +104,9 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
       WHERE contact_id = ${m.contactId}`;
   }
 
+  // They went on to something else, so a pin sent later is not the new place of a machine.
+  if (greeting || wanted) await orNothing(sql`UPDATE rental.chat_state SET moving_machine_id = NULL WHERE contact_id = ${m.contactId} AND moving_machine_id IS NOT NULL`);
+
   // Started before the language question, so a machine named in the first message is not lost.
   if (wanted === "customer") await startBooking(m.clientId, m.contactId, askedFor, text);
 
@@ -110,26 +114,30 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
     if (await mayAsk(m.contactId, startOver)) await askLanguage(say, true);
     return true;
   }
+  const who = { clientId: m.clientId, contactId: m.contactId, waId: m.from, slug, lang: now.language };
+  // A registered owner's own menu, for everyone else the two choices.
+  const mainMenu = async () => (await ownerMenu(who)) ?? roleMessage(who.lang);
+  // busy, free and hold are buttons in messages sent before the calendar.
+  if (tap === "own" || tap === "busy" || tap === "free" || tap === "hold") {
+    for (const message of (await ownerAction(who, tap === "own" ? value : "calendar")) ?? [await mainMenu()]) await say(message);
+    return true;
+  }
+  if (tap === "form") {
+    await say(await ownerMessage(m, slug, now.language));
+    return true;
+  }
   if (!now.role) {
-    if (language || (await mayAsk(m.contactId, startOver))) await say(roleMessage(now.language));
+    if (language || (await mayAsk(m.contactId, startOver))) await say(await mainMenu());
     return true;
   }
   // An owner telling us where a machine is kept.
   if (now.role === "owner" && (m.pin || tap === "place")) {
-    const answer = await ownerPlace(m.clientId, m.from, now.language, m.pin, tap === "place" ? value : null);
+    const moved = m.pin ? await movedPlace(m.clientId, m.contactId, m.from, now.language, m.pin) : null;
+    const answer = moved ?? (await ownerPlace(m.clientId, m.from, now.language, m.pin, tap === "place" ? value : null));
     if (answer) {
       await say(answer);
       return true;
     }
-  }
-  // An owner switching a machine between free and busy, or adding one.
-  if (tap === "busy" || tap === "free" || tap === "hold" || tap === "form") {
-    const [, id, until] = /^(\d{1,15})(?:-(open|\d{4}-\d\d-\d\d))?$/.exec(value) ?? [];
-    if (tap === "free" && id) await setBusy(m.clientId, m.from, Number(id), null);
-    if (tap === "hold" && id && until) await setBusy(m.clientId, m.from, Number(id), until);
-    const ask = tap === "busy" && id ? await busyUntilQuestion(m.clientId, m.from, Number(id), now.language) : null;
-    await say(ask ?? (tap === "form" ? null : await myMachines(m.clientId, m.from, now.language)) ?? (await ownerMessage(m, slug, now.language)));
-    return true;
   }
   // A customer choosing one of the machines shown.
   const pick = tap === "pick" ? /^(\d{1,15})-(\d{1,15})$/.exec(value) : null;
@@ -149,20 +157,22 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
       return true;
     }
   }
-  // Both known. A tap, a change, a menu word or a website text gets the next step.
-  if (language || tappedRole || now.role !== before.role || typedRole) {
-    if (now.role === "customer") {
-      if (wanted !== "customer" && !(await openBookingQuestion(m.contactId, now.language))) await startBooking(m.clientId, m.contactId);
-      await say((await openBookingQuestion(m.contactId, now.language)) ?? { type: "text", text: chat[now.language].customer });
+  // Both known. A chosen language, a tap, a menu word or a website text gets the next step.
+  if (language || wanted) {
+    const open = now.role === "customer" ? await openBookingQuestion(m.contactId, now.language) : typedRole === "owner" && !language ? null : await openOwnerQuestion(m, now.language);
+    if (wanted === "customer") {
+      await say(open ?? { type: "text", text: chat[now.language].customer });
+    } else if (wanted === "owner") {
+      // "register" always opens the form, so another machine can be added; the button shows their menu if they have machines.
+      await say(open ?? (tappedRole ? await ownerMenu(who) : null) ?? (await ownerMessage(m, slug, now.language)));
     } else {
-      // "register" always opens the form, so another machine can be added; otherwise finish what is missing first.
-      const unfinished = typedRole ? null : await openOwnerQuestion(m, now.language);
-      const mine = unfinished || typedRole ? null : await myMachines(m.clientId, m.from, now.language);
-      await say(unfinished ?? mine ?? (await ownerMessage(m, slug, now.language)));
+      // Only the language changed. Someone new who came to register goes straight on.
+      const goOn = !before.language && now.role === "owner" && !(await ownerMenu(who));
+      await say(open ?? (goOn ? await ownerMessage(m, slug, now.language) : await mainMenu()));
     }
     return true;
   }
-  // Anything else gets the two buttons again, except in the middle of a conversation.
+  // Anything else gets the menu again, except in the middle of a conversation.
   if (!greeting) {
     const [last] = await sql<{ person: boolean; asked: boolean; thanked: boolean }[]>`
       SELECT COALESCE(bool_or(sent_by = 'dashboard' AND created_at > now() - interval '30 minutes'), false) AS person,
@@ -183,7 +193,7 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
     if (last.thanked) return false; // still sending details
   }
   const unfinished = now.role === "owner" && !greeting ? await openOwnerQuestion(m, now.language) : null;
-  if (await mayAsk(m.contactId, startOver)) await say(unfinished ?? roleMessage(now.language));
+  if (await mayAsk(m.contactId, startOver)) await say(unfinished ?? (await mainMenu()));
   return true;
 }
 
@@ -210,7 +220,7 @@ async function languageWasAsked(contactId: number) {
 
 const languageButtons = (rows: typeof languageMenu.rows) => ({ buttons: rows.map((r) => ({ type: "reply", reply: { id: `lang:${r.lang}`, title: r.title } })) });
 
-/** `welcome` for someone new, with the picture; otherwise they asked to change the language. */
+/** `welcome` for someone new; otherwise they asked to change the language. */
 function languageMessage(welcome: boolean): OutgoingMessage {
   const list = languageMenu.rows.map((r, n) => `${n + 1}️⃣ ${r.title}${r.english ? ` (${r.english})` : ""}`).join("\n");
   const body = [welcome ? languageMenu.welcome : languageMenu.change, languageMenu.body, list, languageMenu.tap].join("\n\n");
@@ -219,7 +229,6 @@ function languageMessage(welcome: boolean): OutgoingMessage {
     summary: body,
     interactive: {
       type: "button",
-      ...(welcome ? { header: { type: "image", image: { link: `${site.url}${languageMenu.image}` } } } : {}),
       body: { text: body },
       footer: { text: languageMenu.later },
       action: languageButtons(languageMenu.rows.slice(0, 3)),
@@ -234,16 +243,16 @@ const otherLanguagesMessage = (): OutgoingMessage => ({
   interactive: { type: "button", body: { text: languageMenu.second }, action: languageButtons(languageMenu.rows.slice(3)) },
 });
 
-/** Both messages. The pause lets the picture arrive first: WhatsApp does not promise the order. */
+/** Both messages. The pause helps them arrive in this order: WhatsApp does not promise it. */
 async function askLanguage(say: (m: OutgoingMessage) => Promise<unknown>, welcome: boolean) {
   await say(languageMessage(welcome));
-  await new Promise((done) => setTimeout(done, welcome ? 2000 : 500));
+  await new Promise((done) => setTimeout(done, 700));
   await say(otherLanguagesMessage());
 }
 
 function roleMessage(lang: Lang): OutgoingMessage {
   const t = chat[lang];
-  const body = `👋 *${t.roleQuestion}*\n\n🔑 *${t.ownMachine}*\n${t.ownHint}\n\n🚜 *${t.needMachine}*\n${t.needHint}`;
+  const body = `👋 *${t.roleQuestion}*\n\n🚜 *${t.bookTitle}*\n${t.bookHint}\n\n🔑 *${t.registerTitle}*\n${t.registerHint}`;
   return {
     type: "interactive",
     summary: body,
@@ -252,8 +261,9 @@ function roleMessage(lang: Lang): OutgoingMessage {
       body: { text: body },
       action: {
         buttons: [
-          { type: "reply", reply: { id: "role:owner", title: t.ownMachine } },
-          { type: "reply", reply: { id: "role:customer", title: t.needMachine } },
+          { type: "reply", reply: { id: "role:customer", title: `🚜 ${t.bookButton}` } },
+          { type: "reply", reply: { id: "role:owner", title: `🔑 ${t.registerButton}` } },
+          { type: "reply", reply: { id: "lang:menu", title: `🌐 ${t.languageButton}` } },
         ],
       },
     },

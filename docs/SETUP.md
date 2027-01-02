@@ -166,8 +166,11 @@ A customer is asked for the machine, the date and the site, then sees free machi
 (`RADIUS_KM` and the wording: `src/content/yanthram/booking.ts`; the steps: `src/lib/server/booking.ts`). Owner names and numbers
 are never shown to customers, only on the Customer requests page. Owners switch a machine between free and busy from "I have a machine".
 
-Availability: an owner marks a machine busy until a day (free again by itself) or with no end date. When a customer picks a machine, its owner is asked
+Availability: an owner marks busy days on the calendar page, or a machine as busy until they change it. When a customer picks a machine, its owner is asked
 on WhatsApp (`src/lib/server/jobs.ts`, wording `src/content/yanthram/jobs.ts`); "yes" keeps it for that day. An owner who last wrote more than 24 hours ago
 gets the `job_request` template, which Meta must approve first; until then the Customer requests page says to call, and you can enter the answer there.
 
 All templates a rental client needs are on the "Messages for approval" page (`src/lib/server/rental-templates.ts`), with one button that sends the missing ones to Meta.
+
+A registered owner gets their own menu (`src/lib/server/owner-menu.ts`, wording `src/content/yanthram/owner-menu.ts`): calendar, machines (edit, move, delete, add)
+and dashboard, which is a short text until its page exists. The calendar and edit pages open with a sealed link that works for 24 hours.

@@ -3,9 +3,10 @@ import { notFound } from "next/navigation";
 import { requireAdminPage } from "@/lib/server/auth";
 import { getClient } from "@/lib/server/tenants";
 import { listOwners, type OwnerMachineRow } from "@/lib/server/owners";
-import { dayIn } from "@/lib/server/days";
+import { showDay } from "@/lib/server/days";
+import { manageLink } from "@/lib/server/owner-menu";
 import { LANG_NAMES, districts, machines, ownerForms, strings } from "@/content/yanthram/owner-form";
-import { MachineBusy, OwnerStatusButtons } from "../../../ui";
+import { OwnerStatusButtons } from "../../../ui";
 
 export const dynamic = "force-dynamic";
 
@@ -24,11 +25,11 @@ function rates(m: OwnerMachineRow) {
     .join(" · ");
 }
 
-/** "Busy until 5 Jan", "Busy", or null when free today. Confirmed jobs are on the Customer requests page. */
+/** What the owner marked in the calendar. Confirmed jobs are on the Customer requests page. */
 function busyText(m: OwnerMachineRow) {
-  if (m.available === false) return "Busy";
-  const until = m.busy_until?.toISOString().slice(0, 10);
-  return until && until >= dayIn(0) ? `Busy until ${m.busy_until!.toLocaleDateString("en-IN", { timeZone: "UTC", day: "numeric", month: "short" })}` : null;
+  if (m.available === false) return "Busy until they change it";
+  const days = m.busy_days ?? [];
+  return days.length ? `Busy: ${days.slice(0, 6).map((d) => showDay(d, "en", false)).join(", ")}${days.length > 6 ? " …" : ""}` : null;
 }
 
 export default async function OwnersPage({ params }: { params: Promise<{ id: string }> }) {
@@ -70,6 +71,9 @@ export default async function OwnersPage({ params }: { params: Promise<{ id: str
                     : "This number has never written to you on WhatsApp. It may be typed wrong."}
                 </p>
               </div>
+              {o.status !== "rejected" && data.machines.some((m) => m.owner_id === o.id) && (
+                <a className="self-center text-sm font-semibold text-brand-700 hover:underline" href={manageLink("calendar", slug, id, o.wa_id, "en").replace(/^https?:\/\/[^/]+/, "")} target="_blank" rel="noopener">📅 Open calendar</a>
+              )}
               <OwnerStatusButtons clientId={id} ownerId={o.id} status={o.status} />
             </div>
             <ul className="mt-3 divide-y divide-ink-100 text-sm">
@@ -84,7 +88,6 @@ export default async function OwnersPage({ params }: { params: Promise<{ id: str
                   {m.lat != null && m.lng != null
                     ? <a className="text-brand-700 underline" href={`https://www.google.com/maps/search/?api=1&query=${m.lat},${m.lng}`} target="_blank" rel="noopener">📍 Open location on the map</a>
                     : <span className="text-red-700">No location yet</span>}
-                  <MachineBusy clientId={id} machineId={m.id} isBusy={!!busyText(m)} />
                   {m.submitted_name !== o.name && <span className="block text-red-700">Sent later under the name “{m.submitted_name}”</span>}
                 </li>
               ))}

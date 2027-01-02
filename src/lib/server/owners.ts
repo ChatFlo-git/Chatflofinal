@@ -1,5 +1,6 @@
 import { sql } from "./db";
 import type { NewTemplate } from "./graph";
+import { dayIn } from "./days";
 import { openNumber } from "./form-link";
 import { send } from "./messaging";
 import { nextOwnerQuestion } from "./owner-setup";
@@ -48,6 +49,35 @@ function oneOf<T extends string>(v: unknown, list: readonly T[], field: string):
   return v as T;
 }
 
+/** Checks one machine of a form. */
+export function parseMachine(raw: unknown): MachineInput {
+  const m = obj(raw);
+  const typeCode = oneOf(m.typeCode, [OTHER, ...machines.map((x) => x.code)], "typeCode");
+  const asksCompany = Boolean(machines.find((x) => x.code === typeCode)?.companies);
+  const year = m.year == null ? null : Number(m.year);
+  if (year !== null && (!Number.isInteger(year) || year < OLDEST_YEAR || year > new Date().getFullYear() + 1)) throw new FormError("Bad value: year");
+  const [rateHour, rateDay, rateTrip] = [m.rateHour, m.rateDay, m.rateTrip].map((v) => {
+    if (v == null) return null;
+    if (typeof v !== "number" || !(v >= 1 && v <= 1_000_000)) throw new FormError("Bad value: rate");
+    return v;
+  });
+  if (rateHour === null && rateDay === null && rateTrip === null) throw new FormError("Missing: rate");
+  if (typeof m.operator !== "boolean") throw new FormError("Bad value: operator");
+  return {
+    typeCode,
+    typeOther: typeCode === OTHER ? text(m.typeOther, "typeOther", 80) : null,
+    company: asksCompany ? text(m.company, "company", 60) : null,
+    model: asksCompany ? text(m.model, "model", 60) : null,
+    year,
+    rateHour,
+    rateDay,
+    rateTrip,
+    operator: m.operator,
+    travel: oneOf(m.travel, TRAVEL, "travel"),
+    transportCharge: optional(m.transportCharge, "transportCharge", 80),
+  };
+}
+
 /** Checks a submitted form. Throws FormError on anything unexpected. */
 /** `clientId` opens the sealed number of a form that was opened from the chat. */
 export function parseOwnerForm(body: unknown, clientId: number): OwnerInput {
@@ -71,33 +101,7 @@ export function parseOwnerForm(body: unknown, clientId: number): OwnerInput {
     district: oneOf(b.district, districts.map((d) => d.id), "district"),
     place: text(b.place, "place", 80),
     language: b.language,
-    machines: b.machines.map((raw) => {
-      const m = obj(raw);
-      const typeCode = oneOf(m.typeCode, [OTHER, ...machines.map((x) => x.code)], "typeCode");
-      const asksCompany = Boolean(machines.find((x) => x.code === typeCode)?.companies);
-      const year = m.year == null ? null : Number(m.year);
-      if (year !== null && (!Number.isInteger(year) || year < OLDEST_YEAR || year > new Date().getFullYear() + 1)) throw new FormError("Bad value: year");
-      const [rateHour, rateDay, rateTrip] = [m.rateHour, m.rateDay, m.rateTrip].map((v) => {
-        if (v == null) return null;
-        if (typeof v !== "number" || !(v >= 1 && v <= 1_000_000)) throw new FormError("Bad value: rate");
-        return v;
-      });
-      if (rateHour === null && rateDay === null && rateTrip === null) throw new FormError("Missing: rate");
-      if (typeof m.operator !== "boolean") throw new FormError("Bad value: operator");
-      return {
-        typeCode,
-        typeOther: typeCode === OTHER ? text(m.typeOther, "typeOther", 80) : null,
-        company: asksCompany ? text(m.company, "company", 60) : null,
-        model: asksCompany ? text(m.model, "model", 60) : null,
-        year,
-        rateHour,
-        rateDay,
-        rateTrip,
-        operator: m.operator,
-        travel: oneOf(m.travel, TRAVEL, "travel"),
-        transportCharge: optional(m.transportCharge, "transportCharge", 80),
-      };
-    }),
+    machines: b.machines.map(parseMachine),
   };
 }
 
@@ -172,7 +176,7 @@ export interface OwnerRow {
 export interface OwnerMachineRow {
   id: number; owner_id: number; submitted_name: string; type_code: string; type_other: string | null; company: string | null; model: string | null; year: number | null;
   rate_hour: string | null; rate_day: string | null; rate_trip: string | null; operator: boolean; travel: string; transport_charge: string | null; created_at: Date;
-  lat?: number | null; lng?: number | null; available?: boolean; busy_until?: Date | null;
+  lat?: number | null; lng?: number | null; available?: boolean; busy_days?: string[] | null;
 }
 
 /** Newest activity first, those waiting for a check on top. Null when the tables are not there yet. */
@@ -182,7 +186,9 @@ export async function listOwners(clientId: number): Promise<{ owners: OwnerRow[]
       SELECT o.*, (SELECT c.last_inbound_at FROM contacts c WHERE c.client_id = o.client_id AND c.wa_id = o.wa_id) AS last_wrote FROM rental.machine_owners o
       WHERE client_id = ${clientId} ORDER BY (status = 'pending') DESC, updated_at DESC LIMIT 200`;
     const list = owners.length
-      ? await sql<OwnerMachineRow[]>`SELECT * FROM rental.owner_machines WHERE owner_id IN ${sql(owners.map((o) => o.id))} ORDER BY created_at, position`
+      ? await sql<OwnerMachineRow[]>`
+          SELECT m.*, (SELECT array_agg(b.day::text ORDER BY b.day) FROM rental.busy_days b WHERE b.machine_id = m.id AND b.day >= ${dayIn(0)}::date) AS busy_days
+          FROM rental.owner_machines m WHERE m.owner_id IN ${sql(owners.map((o) => o.id))} AND m.deleted_at IS NULL ORDER BY m.created_at, m.position`
       : [];
     return { owners: [...owners], machines: [...list] };
   } catch (e) {

@@ -178,9 +178,9 @@ export interface BookingRequest {
   lng: number;
 }
 
-/** Free on that day: not switched to busy, not busy until then or later, and no confirmed job. */
+/** Free on that day: not busy until further notice, not marked busy in the calendar, and no confirmed job. */
 const freeOn = (day: string) => sql`
-  m.available AND (m.busy_until IS NULL OR m.busy_until < ${day}::date)
+  m.available AND m.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM rental.busy_days d WHERE d.machine_id = m.id AND d.day = ${day}::date)
   AND NOT EXISTS (SELECT 1 FROM rental.requests b WHERE b.machine_id = m.id AND b.needed_on = ${day}::date AND b.status = 'confirmed')`;
 
 /** Machines of approved owners within the radius, free on the day asked for, nearest first, without those whose owner said no. Straight-line distance: the road is longer. */

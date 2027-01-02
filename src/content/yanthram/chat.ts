@@ -10,8 +10,6 @@ export type Role = "customer" | "owner";
  * three languages are under the menu and the others under a short second message. Typing the number works too.
  */
 export const languageMenu = {
-  /** In public/. Shown above the welcome. */
-  image: "/yanthram/welcome.jpg",
   welcome: "🌐 *Welcome to Yanthram*\nConstruction equipment rental across Kerala",
   change: "🌐 *Change language*",
   body: "Please select your preferred language:\nതുടരാൻ നിങ്ങളുടെ ഭാഷ തിരഞ്ഞെടുക്കുക:\nதொடர உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்:\nआगे बढ़ने के लिए अपनी भाषा चुनें:\nಮುಂದುವರಿಯಲು ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ:",
@@ -33,11 +31,13 @@ export const numberedLanguage = (t: string): Lang | null => (/^[1-9]$/.test(t) ?
 
 interface ChatText {
   roleQuestion: string;
-  /** The two buttons; the message repeats each one with its hint. */
-  ownMachine: string;
-  ownHint: string;
-  needMachine: string;
-  needHint: string;
+  bookTitle: string;
+  bookHint: string;
+  bookButton: string;
+  registerTitle: string;
+  registerHint: string;
+  registerButton: string;
+  languageButton: string;
   /** Only until the booking tables exist in the database; then src/content/yanthram/booking.ts asks step by step. */
   customer: string;
   /** Sent once, for the first message after the booking steps are done. */
@@ -52,10 +52,13 @@ interface ChatText {
 export const chat: Record<Lang, ChatText> = {
   en: {
     roleQuestion: "How can we help you today?",
-    ownMachine: "I have a machine",
-    ownHint: "Register your machine, or update when it is free.",
-    needMachine: "Book a machine",
-    needHint: "Find available machines near your site.",
+    bookTitle: "Book a machine",
+    bookHint: "Find available machines near your site.",
+    bookButton: "Book a machine",
+    registerTitle: "Register your machine",
+    registerHint: "Get job requests near you. Registration is free.",
+    registerButton: "Register machine",
+    languageButton: "Change language",
     customer:
       "Please send us:\n1. Which machine?\n2. What work?\n3. Site location (send a pin or the place name)\n4. Date, time, and for how many hours or days?\n\nWe'll check with machine owners and message you here. You pay the owner directly.",
     customerReceived: "🙏 *Thank you, we got your message*\n\nWe'll check with machine owners and reply here. If you have more details, send them here.",
@@ -66,10 +69,13 @@ export const chat: Record<Lang, ChatText> = {
   },
   ml: {
     roleQuestion: "ഞങ്ങൾ എങ്ങനെയാണ് സഹായിക്കേണ്ടത്?",
-    ownMachine: "മെഷീൻ ഉണ്ട്",
-    ownHint: "നിങ്ങളുടെ മെഷീൻ രജിസ്റ്റർ ചെയ്യാം, ഫ്രീ ആണോ ബിസി ആണോ എന്ന് മാറ്റാം.",
-    needMachine: "മെഷീൻ ബുക്ക് ചെയ്യാം",
-    needHint: "സൈറ്റിന് അടുത്ത് ലഭ്യമായ മെഷീനുകൾ കണ്ടെത്താം.",
+    bookTitle: "മെഷീൻ ബുക്ക് ചെയ്യൂ",
+    bookHint: "സൈറ്റിന് അടുത്ത് ലഭ്യമായ മെഷീനുകൾ കണ്ടെത്താം.",
+    bookButton: "ബുക്ക് ചെയ്യൂ",
+    registerTitle: "നിങ്ങളുടെ മെഷീൻ രജിസ്റ്റർ ചെയ്യൂ",
+    registerHint: "അടുത്തുള്ള ജോലികൾ നേടാം. രജിസ്ട്രേഷൻ സൗജന്യമാണ്.",
+    registerButton: "രജിസ്റ്റർ ചെയ്യൂ",
+    languageButton: "ഭാഷ മാറ്റുക",
     customer:
       "ഈ വിവരങ്ങൾ അയയ്ക്കൂ:\n1. ഏത് മെഷീൻ?\n2. എന്ത് ജോലി?\n3. സൈറ്റ് എവിടെ? (ലൊക്കേഷൻ പിൻ അല്ലെങ്കിൽ സ്ഥലപ്പേര്)\n4. തീയതി, സമയം, എത്ര മണിക്കൂർ അല്ലെങ്കിൽ ദിവസം?\n\nമെഷീൻ ഉടമകളോട് ചോദിച്ച് ഞങ്ങൾ ഇവിടെ അറിയിക്കാം. പണം നേരിട്ട് ഉടമയ്ക്ക് നൽകിയാൽ മതി.",
     customerReceived: "🙏 *നന്ദി, നിങ്ങളുടെ മെസ്സേജ് കിട്ടി*\n\nമെഷീൻ ഉടമകളോട് ചോദിച്ച് ഞങ്ങൾ ഇവിടെ മറുപടി നൽകാം. കൂടുതൽ വിവരങ്ങൾ ഉണ്ടെങ്കിൽ ഇവിടെ അയയ്ക്കൂ.",
@@ -80,10 +86,13 @@ export const chat: Record<Lang, ChatText> = {
   },
   hi: {
     roleQuestion: "हम आपकी क्या सहायता कर सकते हैं?",
-    ownMachine: "मेरे पास मशीन है",
-    ownHint: "अपनी मशीन रजिस्टर करें, या बताएँ कि वह कब फ्री है।",
-    needMachine: "मशीन बुक करें",
-    needHint: "अपनी साइट के पास उपलब्ध मशीनें देखें।",
+    bookTitle: "मशीन बुक करें",
+    bookHint: "अपनी साइट के पास उपलब्ध मशीनें देखें।",
+    bookButton: "मशीन बुक करें",
+    registerTitle: "अपनी मशीन रजिस्टर करें",
+    registerHint: "अपने पास के काम पाएँ। रजिस्ट्रेशन मुफ़्त है।",
+    registerButton: "रजिस्टर करें",
+    languageButton: "भाषा बदलें",
     customer:
       "कृपया ये जानकारी भेजें:\n1. कौन सी मशीन?\n2. क्या काम है?\n3. साइट कहाँ है? (लोकेशन पिन या जगह का नाम)\n4. तारीख, समय, और कितने घंटे या दिन?\n\nहम मशीन मालिकों से पूछकर आपको यहीं बताएँगे। पैसे सीधे मालिक को देने हैं।",
     customerReceived: "🙏 *धन्यवाद, आपका मैसेज मिल गया*\n\nहम मशीन मालिकों से पूछकर यहीं जवाब देंगे। और जानकारी हो तो यहीं भेजें।",
@@ -94,10 +103,13 @@ export const chat: Record<Lang, ChatText> = {
   },
   ta: {
     roleQuestion: "நாங்கள் உங்களுக்கு எப்படி உதவலாம்?",
-    ownMachine: "மெஷின் உள்ளது",
-    ownHint: "உங்கள் மெஷினைப் பதிவு செய்யுங்கள், அல்லது அது எப்போது ஃப்ரீ என்று தெரிவியுங்கள்.",
-    needMachine: "மெஷின் புக் செய்ய",
-    needHint: "உங்கள் சைட்டுக்கு அருகில் கிடைக்கும் மெஷின்களைப் பாருங்கள்.",
+    bookTitle: "மெஷின் புக் செய்யுங்கள்",
+    bookHint: "உங்கள் சைட்டுக்கு அருகில் கிடைக்கும் மெஷின்களைப் பாருங்கள்.",
+    bookButton: "புக் செய்ய",
+    registerTitle: "உங்கள் மெஷினைப் பதிவு செய்யுங்கள்",
+    registerHint: "அருகிலுள்ள வேலைகளைப் பெறுங்கள். பதிவு இலவசம்.",
+    registerButton: "பதிவு செய்ய",
+    languageButton: "மொழி மாற்ற",
     customer:
       "இந்த விவரங்களை அனுப்புங்கள்:\n1. எந்த மெஷின்?\n2. என்ன வேலை?\n3. சைட் எங்கே? (லொகேஷன் பின் அல்லது இடத்தின் பெயர்)\n4. தேதி, நேரம், எத்தனை மணி நேரம் அல்லது நாட்கள்?\n\nமெஷின் உரிமையாளர்களிடம் கேட்டு இங்கேயே தெரிவிக்கிறோம். பணத்தை நேரடியாக உரிமையாளரிடம் கொடுக்கலாம்.",
     customerReceived: "🙏 *நன்றி, உங்கள் மெசேஜ் கிடைத்தது*\n\nமெஷின் உரிமையாளர்களிடம் கேட்டு இங்கேயே பதில் தருகிறோம். மேலும் விவரங்கள் இருந்தால் இங்கே அனுப்புங்கள்.",
@@ -108,10 +120,13 @@ export const chat: Record<Lang, ChatText> = {
   },
   kn: {
     roleQuestion: "ನಾವು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಬಹುದು?",
-    ownMachine: "ನನ್ನ ಬಳಿ ಮೆಷಿನ್ ಇದೆ",
-    ownHint: "ನಿಮ್ಮ ಮೆಷಿನ್ ನೋಂದಾಯಿಸಿ, ಅಥವಾ ಅದು ಯಾವಾಗ ಫ್ರೀ ಎಂದು ತಿಳಿಸಿ.",
-    needMachine: "ಮೆಷಿನ್ ಬುಕ್ ಮಾಡಿ",
-    needHint: "ನಿಮ್ಮ ಸೈಟ್ ಹತ್ತಿರ ಲಭ್ಯವಿರುವ ಮೆಷಿನ್‌ಗಳನ್ನು ನೋಡಿ.",
+    bookTitle: "ಮೆಷಿನ್ ಬುಕ್ ಮಾಡಿ",
+    bookHint: "ನಿಮ್ಮ ಸೈಟ್ ಹತ್ತಿರ ಲಭ್ಯವಿರುವ ಮೆಷಿನ್‌ಗಳನ್ನು ನೋಡಿ.",
+    bookButton: "ಬುಕ್ ಮಾಡಿ",
+    registerTitle: "ನಿಮ್ಮ ಮೆಷಿನ್ ನೋಂದಾಯಿಸಿ",
+    registerHint: "ಹತ್ತಿರದ ಕೆಲಸಗಳನ್ನು ಪಡೆಯಿರಿ. ನೋಂದಣಿ ಉಚಿತ.",
+    registerButton: "ನೋಂದಾಯಿಸಿ",
+    languageButton: "ಭಾಷೆ ಬದಲಿಸಿ",
     customer:
       "ಈ ವಿವರಗಳನ್ನು ಕಳುಹಿಸಿ:\n1. ಯಾವ ಮೆಷಿನ್?\n2. ಏನು ಕೆಲಸ?\n3. ಸೈಟ್ ಎಲ್ಲಿದೆ? (ಲೊಕೇಶನ್ ಪಿನ್ ಅಥವಾ ಸ್ಥಳದ ಹೆಸರು)\n4. ದಿನಾಂಕ, ಸಮಯ, ಎಷ್ಟು ಗಂಟೆ ಅಥವಾ ದಿನ?\n\nಮೆಷಿನ್ ಮಾಲೀಕರನ್ನು ಕೇಳಿ ಇಲ್ಲಿಯೇ ತಿಳಿಸುತ್ತೇವೆ. ಹಣವನ್ನು ನೇರವಾಗಿ ಮಾಲೀಕರಿಗೆ ಕೊಡಿ.",
     customerReceived: "🙏 *ಧನ್ಯವಾದ, ನಿಮ್ಮ ಮೆಸೇಜ್ ಸಿಕ್ಕಿದೆ*\n\nಮೆಷಿನ್ ಮಾಲೀಕರನ್ನು ಕೇಳಿ ಇಲ್ಲಿಯೇ ಉತ್ತರಿಸುತ್ತೇವೆ. ಹೆಚ್ಚಿನ ವಿವರಗಳಿದ್ದರೆ ಇಲ್ಲಿಯೇ ಕಳುಹಿಸಿ.",
@@ -158,6 +173,6 @@ export const asksForDeletion = (t: string) => t.includes("delete my data");
 
 const tooLong = [
     ...languageMenu.rows.map((r) => [r.title, 20] as const),
-  ...Object.values(chat).flatMap((c) => [c.needMachine, c.ownMachine, c.ownerButton].map((s) => [s, 20] as const)),
+  ...Object.values(chat).flatMap((c) => [`🚜 ${c.bookButton}`, `🔑 ${c.registerButton}`, `🌐 ${c.languageButton}`, c.ownerButton].map((s) => [s, 20] as const)),
 ].filter(([s, max]) => s.length > max);
 if (tooLong.length) throw new Error(`Longer than WhatsApp allows: ${tooLong.map(([s]) => s).join(", ")}`);
