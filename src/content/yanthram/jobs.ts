@@ -15,6 +15,9 @@ interface JobText {
   customerYes: string;
   customerNo: string;
   customerClosed: string;
+  /** The machine_available and machine_not_free templates: after 24 hours only these can be sent. Changing them needs Meta's approval again. */
+  availableTemplate: string;
+  notFreeTemplate: string;
 }
 
 export const jobs: Record<Lang, JobText> = {
@@ -29,6 +32,8 @@ export const jobs: Record<Lang, JobText> = {
     customerYes: "✅ Good news! The {machine} is free on {date}, and we have kept it for you. We'll message you here to finish the booking.",
     customerNo: "Sorry, the {machine} is not free on {date}.",
     customerClosed: "This request is closed. To book again, send: machine",
+    availableTemplate: "✅ Your machine is available\n\nMachine: {machine}\nDate: {date}\n\nWe have kept it for you. We'll message you here to finish the booking.",
+    notFreeTemplate: "About your machine request\n\nMachine: {machine}\nDate: {date}\n\nSorry, this machine is not free on that day. To see other machines, send: machine",
   },
   ml: {
     ask: "🚜 പുതിയ ജോലി\n\nമെഷീൻ: {machine}\nതീയതി: {date}\nനിങ്ങളുടെ മെഷീനിൽ നിന്ന് ദൂരം: ഏകദേശം {km} കി.മീ.\n\nഈ ദിവസം ഈ മെഷീൻ ഫ്രീ ആണോ?",
@@ -41,6 +46,8 @@ export const jobs: Record<Lang, JobText> = {
     customerYes: "✅ {date}-ന് {machine} ഫ്രീ ആണ്. നിങ്ങൾക്കായി മാറ്റിവെച്ചിട്ടുണ്ട്. ബുക്കിംഗ് പൂർത്തിയാക്കാൻ ഞങ്ങൾ ഇവിടെ മെസ്സേജ് അയയ്ക്കാം.",
     customerNo: "ക്ഷമിക്കണം, {date}-ന് {machine} ഫ്രീ അല്ല.",
     customerClosed: "ഈ ബുക്കിംഗ് അവസാനിച്ചു. വീണ്ടും ബുക്ക് ചെയ്യാൻ അയയ്ക്കൂ: machine",
+    availableTemplate: "✅ നിങ്ങൾ ചോദിച്ച മെഷീൻ ലഭ്യമാണ്\n\nമെഷീൻ: {machine}\nതീയതി: {date}\n\nനിങ്ങൾക്കായി മാറ്റിവെച്ചിട്ടുണ്ട്. ബുക്കിംഗ് പൂർത്തിയാക്കാൻ ഞങ്ങൾ ഇവിടെ മെസ്സേജ് അയയ്ക്കാം.",
+    notFreeTemplate: "നിങ്ങളുടെ മെഷീൻ ബുക്കിംഗിനെക്കുറിച്ച്\n\nമെഷീൻ: {machine}\nതീയതി: {date}\n\nക്ഷമിക്കണം, ആ ദിവസം ഈ മെഷീൻ ഫ്രീ അല്ല. മറ്റ് മെഷീനുകൾ കാണാൻ അയയ്ക്കൂ: machine",
   },
   hi: {
     ask: "🚜 नया काम\n\nमशीन: {machine}\nतारीख: {date}\nआपकी मशीन से दूरी: करीब {km} किमी\n\nक्या उस दिन यह मशीन फ्री है?",
@@ -53,6 +60,8 @@ export const jobs: Record<Lang, JobText> = {
     customerYes: "✅ खुशखबरी! {machine} {date} को फ्री है और आपके लिए रख ली गई है। बुकिंग पूरी करने के लिए हम यहीं मैसेज करेंगे।",
     customerNo: "माफ़ कीजिए, {machine} {date} को फ्री नहीं है।",
     customerClosed: "यह रिक्वेस्ट बंद हो गई है। फिर से बुक करने के लिए भेजें: machine",
+    availableTemplate: "✅ आपकी मशीन उपलब्ध है\n\nमशीन: {machine}\nतारीख: {date}\n\nयह आपके लिए रख ली गई है। बुकिंग पूरी करने के लिए हम यहीं मैसेज करेंगे।",
+    notFreeTemplate: "आपकी मशीन रिक्वेस्ट के बारे में\n\nमशीन: {machine}\nतारीख: {date}\n\nमाफ़ कीजिए, उस दिन यह मशीन फ्री नहीं है। दूसरी मशीनें देखने के लिए भेजें: machine",
   },
   ta: {
     ask: "🚜 புதிய வேலை\n\nமெஷின்: {machine}\nதேதி: {date}\nஉங்கள் மெஷினிலிருந்து தூரம்: சுமார் {km} கி.மீ.\n\nஅந்த நாளில் இந்த மெஷின் ஃப்ரீயா?",
@@ -65,6 +74,8 @@ export const jobs: Record<Lang, JobText> = {
     customerYes: "✅ நல்ல செய்தி! {date} அன்று {machine} ஃப்ரீ. உங்களுக்காக ஒதுக்கியுள்ளோம். புக்கிங்கை முடிக்க இங்கேயே மெசேஜ் அனுப்புவோம்.",
     customerNo: "மன்னிக்கவும், {date} அன்று {machine} ஃப்ரீ இல்லை.",
     customerClosed: "இந்தக் கோரிக்கை முடிந்துவிட்டது. மீண்டும் புக் செய்ய அனுப்புங்கள்: machine",
+    availableTemplate: "✅ நீங்கள் கேட்ட மெஷின் கிடைக்கிறது\n\nமெஷின்: {machine}\nதேதி: {date}\n\nஉங்களுக்காக ஒதுக்கியுள்ளோம். புக்கிங்கை முடிக்க இங்கேயே மெசேஜ் அனுப்புவோம்.",
+    notFreeTemplate: "உங்கள் மெஷின் கோரிக்கை பற்றி\n\nமெஷின்: {machine}\nதேதி: {date}\n\nமன்னிக்கவும், அந்த நாளில் இந்த மெஷின் ஃப்ரீ இல்லை. மற்ற மெஷின்களைப் பார்க்க அனுப்புங்கள்: machine",
   },
   kn: {
     ask: "🚜 ಹೊಸ ಕೆಲಸ\n\nಮೆಷಿನ್: {machine}\nದಿನಾಂಕ: {date}\nನಿಮ್ಮ ಮೆಷಿನ್‌ನಿಂದ ದೂರ: ಸುಮಾರು {km} ಕಿ.ಮೀ.\n\nಆ ದಿನ ಈ ಮೆಷಿನ್ ಫ್ರೀ ಇದೆಯೇ?",
@@ -77,6 +88,8 @@ export const jobs: Record<Lang, JobText> = {
     customerYes: "✅ ಒಳ್ಳೆಯ ಸುದ್ದಿ! {date} ರಂದು {machine} ಫ್ರೀ ಇದೆ. ನಿಮಗಾಗಿ ಕಾಯ್ದಿರಿಸಿದ್ದೇವೆ. ಬುಕಿಂಗ್ ಮುಗಿಸಲು ಇಲ್ಲಿಯೇ ಮೆಸೇಜ್ ಕಳುಹಿಸುತ್ತೇವೆ.",
     customerNo: "ಕ್ಷಮಿಸಿ, {date} ರಂದು {machine} ಫ್ರೀ ಇಲ್ಲ.",
     customerClosed: "ಈ ವಿನಂತಿ ಮುಗಿದಿದೆ. ಮತ್ತೆ ಬುಕ್ ಮಾಡಲು ಕಳುಹಿಸಿ: machine",
+    availableTemplate: "✅ ನೀವು ಕೇಳಿದ ಮೆಷಿನ್ ಲಭ್ಯವಿದೆ\n\nಮೆಷಿನ್: {machine}\nದಿನಾಂಕ: {date}\n\nನಿಮಗಾಗಿ ಕಾಯ್ದಿರಿಸಿದ್ದೇವೆ. ಬುಕಿಂಗ್ ಮುಗಿಸಲು ಇಲ್ಲಿಯೇ ಮೆಸೇಜ್ ಕಳುಹಿಸುತ್ತೇವೆ.",
+    notFreeTemplate: "ನಿಮ್ಮ ಮೆಷಿನ್ ವಿನಂತಿಯ ಬಗ್ಗೆ\n\nಮೆಷಿನ್: {machine}\nದಿನಾಂಕ: {date}\n\nಕ್ಷಮಿಸಿ, ಆ ದಿನ ಈ ಮೆಷಿನ್ ಫ್ರೀ ಇಲ್ಲ. ಬೇರೆ ಮೆಷಿನ್ ನೋಡಲು ಕಳುಹಿಸಿ: machine",
   },
 };
 

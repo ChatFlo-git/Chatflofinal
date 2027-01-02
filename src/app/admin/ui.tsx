@@ -508,17 +508,19 @@ export function OwnerStatusButtons({ clientId, ownerId, status }: { clientId: nu
   );
 }
 
-/** Sends the approval and job templates to Meta for review, in every language. */
-export function OwnerTemplatesButton({ clientId }: { clientId: number }) {
+/** Sends every template Meta does not have yet for review. */
+export function RentalTemplatesButton({ clientId, missing }: { clientId: number; missing: number }) {
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   async function create() {
     setBusy(true);
     setMsg(null);
     try {
-      const r = await api(`/api/admin/clients/${clientId}/templates`, "POST", { owners: true });
-      const results = r.results as { name: string; language: string; ok: boolean; status?: string; error?: string }[];
-      setMsg({ ok: results.every((x) => x.ok), text: results.map((x) => `${x.name} ${x.language}: ${x.ok ? x.status : x.error}`).join(" · ") });
+      const r = await api(`/api/admin/clients/${clientId}/templates`, "POST", { rental: true });
+      const failed = (r.results as { name: string; language: string; ok: boolean; error?: string }[]).filter((x) => !x.ok);
+      setMsg(failed.length ? { ok: false, text: failed.map((x) => `${x.name} ${x.language}: ${x.error}`).join(" · ") } : { ok: true, text: "Sent. Meta is checking them." });
+      router.refresh();
     } catch (err) {
       setMsg({ ok: false, text: (err as Error).message });
     } finally {
@@ -527,7 +529,9 @@ export function OwnerTemplatesButton({ clientId }: { clientId: number }) {
   }
   return (
     <div>
-      <button className={btnGhost} disabled={busy} onClick={() => void create()}>Send owner templates to Meta</button>
+      <button className={btn} disabled={busy || missing === 0} onClick={() => void create()}>
+        {busy ? "Sending…" : missing ? `Send ${missing} to Meta for approval` : "All sent to Meta"}
+      </button>
       <Msg m={msg} />
     </div>
   );

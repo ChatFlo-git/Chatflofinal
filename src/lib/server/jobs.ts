@@ -12,18 +12,28 @@ import { isLang, type Lang } from "@/content/yanthram/owner-form";
 // The first yes wins; the database allows one confirmed job per machine and day.
 
 const TEMPLATE = "job_request";
+const AVAILABLE = "machine_available";
+const NOT_FREE = "machine_not_free";
 const MAX_ASKS_PER_DAY = 10; // owners asked for one customer in 24 hours
 
-/** For owners who last wrote more than 24 hours ago. Meta must approve them first. */
-export const jobTemplates: NewTemplate[] = (Object.keys(jobs) as Lang[]).map((language) => ({
-  name: TEMPLATE,
-  language,
-  category: "UTILITY",
-  components: [
-    { type: "BODY", text: fillJob(jobs[language].ask, { machine: "{{1}}", date: "{{2}}", km: "{{3}}" }), example: { body_text: [["JCB 3DX", "5 Jan", "12"]] } },
-    { type: "BUTTONS", buttons: [{ type: "QUICK_REPLY", text: jobs[language].yes }, { type: "QUICK_REPLY", text: jobs[language].no }] },
-  ],
-}));
+/** For owners and customers who last wrote more than 24 hours ago. Meta must approve them first. */
+export const jobTemplates: NewTemplate[] = (Object.keys(jobs) as Lang[]).flatMap((language) => {
+  const t = jobs[language];
+  const body = (text: string, example: string[]) => ({ type: "BODY" as const, text: fillJob(text, { machine: "{{1}}", date: "{{2}}", km: "{{3}}" }), example: { body_text: [example] } });
+  return [
+    {
+      name: TEMPLATE,
+      language,
+      category: "UTILITY" as const,
+      components: [
+        body(t.ask, ["JCB 3DX", "5 Jan", "12"]),
+        { type: "BUTTONS" as const, buttons: [{ type: "QUICK_REPLY", text: t.yes }, { type: "QUICK_REPLY", text: t.no }] },
+      ],
+    },
+    { name: AVAILABLE, language, category: "UTILITY" as const, components: [body(t.availableTemplate, ["JCB 3DX", "5 Jan"])] },
+    { name: NOT_FREE, language, category: "UTILITY" as const, components: [body(t.notFreeTemplate, ["JCB 3DX", "5 Jan"])] },
+  ];
+});
 
 interface Job {
   offer_id: number;
@@ -199,7 +209,14 @@ export const answerJob = (clientId: number, offerId: number, yes: boolean, owner
 async function tellCustomer(clientId: number, j: Job, yes: boolean): Promise<string | null> {
   try {
     const to = await reach(clientId, j.customer_wa);
-    if (!to.open) return "The customer was not told: they last wrote more than 24 hours ago. Please call them.";
+    if (!to.open) {
+      const w = words(j, to.lang);
+      await send({
+        clientId, phoneNumberId: to.phoneNumberId, to: j.customer_wa, sentBy: "auto_reply",
+        message: { type: "template", templateName: yes ? AVAILABLE : NOT_FREE, language: to.lang, bodyParams: [w.machine, w.date] },
+      });
+      return null;
+    }
     const t = jobs[to.lang];
     const messages: OutgoingMessage[] = [{ type: "text", text: fillJob(yes ? t.customerYes : t.customerNo, words(j, to.lang)) }];
     if (!yes) {
@@ -209,7 +226,8 @@ async function tellCustomer(clientId: number, j: Job, yes: boolean): Promise<str
     for (const message of messages) await send({ clientId, phoneNumberId: to.phoneNumberId, to: j.customer_wa, message, sentBy: "auto_reply" });
     return null;
   } catch (e) {
-    return `The customer was not told: ${(e as Error).message}`;
+    const m = (e as Error).message;
+    return /132001/.test(m) ? "The customer was not told: they last wrote more than 24 hours ago and the template is not ready. Please call them." : `The customer was not told: ${m}`;
   }
 }
 

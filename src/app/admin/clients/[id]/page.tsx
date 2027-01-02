@@ -40,6 +40,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
           <p className="mt-3 flex flex-wrap gap-x-6 gap-y-2 font-semibold text-brand-700">
             <Link href={`/admin/clients/${id}/requests`} className="hover:underline">Customer requests →</Link>
             <Link href={`/admin/clients/${id}/owners`} className="hover:underline">Machine owners →</Link>
+            <Link href={`/admin/clients/${id}/templates`} className="hover:underline">Messages for approval →</Link>
           </p>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-ink-700">
