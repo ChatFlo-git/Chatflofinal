@@ -26,6 +26,8 @@ export class FormError extends Error {
 interface MachineInput {
   typeCode: string; typeOther: string | null; company: string | null; model: string | null; year: number | null;
   rateHour: number | null; rateDay: number | null; rateTrip: number | null; operator: boolean; travel: string; transportCharge: string | null;
+  /** Chosen on the map in the form, if they did. */
+  place: { lat: number; lng: number } | null;
 }
 export interface OwnerInput {
   submissionId: string; name: string; waId: string; /** The number came sealed from the chat, not typed. */ fromChat: boolean; altPhone: string | null; district: string; place: string; language: Lang; machines: MachineInput[];
@@ -47,6 +49,14 @@ function optional(v: unknown, field: string, max: number): string | null {
 function oneOf<T extends string>(v: unknown, list: readonly T[], field: string): T {
   if (!list.includes(v as T)) throw new FormError(`Bad value: ${field}`);
   return v as T;
+}
+
+/** A point in or near India, or nothing. */
+function parsePlace(v: unknown): { lat: number; lng: number } | null {
+  if (v == null) return null;
+  const { lat, lng } = obj(v);
+  if (typeof lat !== "number" || typeof lng !== "number" || !(lat >= 6 && lat <= 38 && lng >= 68 && lng <= 98)) throw new FormError("Bad value: place");
+  return { lat, lng };
 }
 
 /** Checks one machine of a form. */
@@ -75,6 +85,7 @@ export function parseMachine(raw: unknown): MachineInput {
     operator: m.operator,
     travel: oneOf(m.travel, TRAVEL, "travel"),
     transportCharge: optional(m.transportCharge, "transportCharge", 80),
+    place: parsePlace(m.place),
   };
 }
 
@@ -118,11 +129,11 @@ export async function saveOwner(clientId: number, o: OwnerInput) {
   let added = 0;
   await sql.begin(async (tx) => {
     // Take the owner's row first: two forms for one number then wait for each other.
-    const [owner] = await tx<{ id: number }[]>`
+    const [owner] = await tx<{ id: number; is_new: boolean }[]>`
       INSERT INTO rental.machine_owners (client_id, wa_id, name, alt_phone, district, place, language, consent_at)
       VALUES (${client.id}, ${o.waId}, ${o.name}, ${o.altPhone}, ${o.district}, ${o.place}, ${o.language}, now())
       ON CONFLICT (client_id, wa_id) DO UPDATE SET updated_at = now()
-      RETURNING id`;
+      RETURNING id, xmax = 0 AS is_new`;
     const [{ mine, recent }] = await tx<{ mine: number; recent: number }[]>`
       SELECT count(*) FILTER (WHERE m.owner_id = ${owner.id})::int AS mine,
              count(*) FILTER (WHERE m.created_at > now() - interval '1 hour')::int AS recent
@@ -131,9 +142,12 @@ export async function saveOwner(clientId: number, o: OwnerInput) {
       throw new FormError("Too many registrations. Please message us on WhatsApp.", 429);
     }
     for (const [i, m] of o.machines.entries()) {
+      // Customers see machines with a place. With a typed number it could be someone else adding to an owner's
+      // list, so then the place is not taken and the owner is asked in the chat.
+      const place = o.fromChat || owner.is_new ? m.place : null;
       const rows = await tx`
-        INSERT INTO rental.owner_machines (owner_id, submission_id, position, submitted_name, type_code, type_other, company, model, year, rate_hour, rate_day, rate_trip, operator, travel, transport_charge)
-        VALUES (${owner.id}, ${o.submissionId}, ${i}, ${o.name}, ${m.typeCode}, ${m.typeOther}, ${m.company}, ${m.model}, ${m.year}, ${m.rateHour}, ${m.rateDay}, ${m.rateTrip}, ${m.operator}, ${m.travel}, ${m.transportCharge})
+        INSERT INTO rental.owner_machines (owner_id, submission_id, position, submitted_name, type_code, type_other, company, model, year, rate_hour, rate_day, rate_trip, operator, travel, transport_charge, lat, lng, located_at)
+        VALUES (${owner.id}, ${o.submissionId}, ${i}, ${o.name}, ${m.typeCode}, ${m.typeOther}, ${m.company}, ${m.model}, ${m.year}, ${m.rateHour}, ${m.rateDay}, ${m.rateTrip}, ${m.operator}, ${m.travel}, ${m.transportCharge}, ${place?.lat ?? null}, ${place?.lng ?? null}, ${place ? new Date() : null})
         ON CONFLICT (submission_id, position) DO NOTHING RETURNING id`;
       added += rows.length;
     }

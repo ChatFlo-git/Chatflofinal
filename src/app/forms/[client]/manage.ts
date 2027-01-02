@@ -6,7 +6,7 @@ import { formClient } from "@/lib/server/owners";
 
 export type ManageProps = { params: Promise<{ client: string }>; searchParams: Promise<{ lang?: string; n?: string | string[]; m?: string | string[] }> };
 
-export const manageMetadata = { title: { absolute: "Your machines | Yanthram" }, robots: { index: false, follow: false }, referrer: "no-referrer" } satisfies Metadata;
+export const manageMetadata = { title: { absolute: "Your machines | Yanthram" }, robots: { index: false, follow: false }, referrer: "strict-origin" } satisfies Metadata;
 
 /** Who a calendar or edit link belongs to. `waId` is null when the link is wrong or older than a day. */
 export async function openManageLink({ params, searchParams }: ManageProps) {

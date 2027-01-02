@@ -1,12 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { mapText } from "@/content/yanthram/map";
 import { ownerMenu } from "@/content/yanthram/owner-menu";
 import { strings, type Lang, type Strings } from "@/content/yanthram/owner-form";
+import { MapPicker } from "../MapPicker";
 import { backToChat, FormHeader, machineErrors, MachineFields, machinePayload, showFirstError, type Errors, type MachineState } from "../owner/OwnerForm";
 
-export function EditMachine({ slug, brand, whatsapp, sealed, machine, initialLang, thisYear }: {
-  slug: string; brand: string; whatsapp: string; sealed: string; machine: { id: number; state: MachineState }; initialLang: Lang; thisYear: number;
+export function EditMachine({ slug, brand, whatsapp, sealed, mapsKey, machine, initialLang, thisYear }: {
+  slug: string; brand: string; whatsapp: string; sealed: string; mapsKey: string | null; machine: { id: number; state: MachineState }; initialLang: Lang; thisYear: number;
 }) {
   const [lang, setLang] = useState(initialLang);
   const t = strings[lang];
@@ -59,6 +61,12 @@ export function EditMachine({ slug, brand, whatsapp, sealed, machine, initialLan
         <form ref={formRef} onSubmit={submit} noValidate className="mx-auto max-w-xl space-y-6 px-4 pt-6">
           <section className="rounded-2xl border border-[#e0dace] bg-[#fdfcf9] p-4">
             <MachineFields t={t} lang={lang} m={m} prefix="" errors={shown} set={set} thisYear={thisYear} fixedType />
+            {mapsKey && (
+              <div className="mt-5">
+                <h2 className="text-base font-semibold">📍 {mapText[lang].title}</h2>
+                <div className="mt-2"><MapPicker mapsKey={mapsKey} lang={lang} value={m.place} onChange={(place) => set({ place })} /></div>
+              </div>
+            )}
           </section>
           <div role="alert">
             {Object.keys(errors).length > 0 && <p className="font-medium text-red-700">{t.errCheck}</p>}

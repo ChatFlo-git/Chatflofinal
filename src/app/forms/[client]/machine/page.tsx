@@ -11,5 +11,5 @@ export default async function MachinePage(props: ManageProps) {
   const { slug, form, clientId, waId, sealed, machineId, lang } = await openManageLink(props);
   const machine = clientId && waId && Number.isInteger(machineId) ? await editableMachine(clientId, waId, machineId) : null;
   if (!machine) return <Expired brand={form.brand} whatsapp={form.whatsapp} initialLang={lang} />;
-  return <EditMachine slug={slug} brand={form.brand} whatsapp={form.whatsapp} sealed={sealed} machine={machine} initialLang={lang} thisYear={new Date().getFullYear()} />;
+  return <EditMachine slug={slug} brand={form.brand} whatsapp={form.whatsapp} sealed={sealed} mapsKey={process.env.GOOGLE_MAPS_KEY || null} machine={machine} initialLang={lang} thisYear={new Date().getFullYear()} />;
 }

@@ -1,0 +1,73 @@
+import type { Lang } from "./owner-form";
+
+// The map in the registration and edit forms.
+
+const en = {
+  title: "Where is this machine kept?",
+  mine: "Use my current location",
+  finding: "Finding your location…",
+  notFound: "Could not get your location. Search for the place or move the map.",
+  search: "Search a place",
+  move: "Move the map to put the pin in the right place.",
+  zoom: "Zoom in to the exact place.",
+  done: "Location set",
+  later: "You can also send it on WhatsApp after this.",
+  same: "Same place as machine 1",
+  noMap: "The map could not be loaded. You can send the location on WhatsApp after this.",
+};
+
+export const mapText: Record<Lang, typeof en> = {
+  en,
+  ml: {
+    title: "ഈ മെഷീൻ എവിടെയാണ് ഉള്ളത്?",
+    mine: "എന്റെ ഇപ്പോഴത്തെ ലൊക്കേഷൻ",
+    finding: "ലൊക്കേഷൻ കണ്ടെത്തുന്നു…",
+    notFound: "ലൊക്കേഷൻ കിട്ടിയില്ല. സ്ഥലം തിരയൂ, അല്ലെങ്കിൽ മാപ്പ് നീക്കൂ.",
+    search: "സ്ഥലം തിരയൂ",
+    move: "പിൻ ശരിയായ സ്ഥലത്ത് വരുന്നതുവരെ മാപ്പ് നീക്കൂ.",
+    zoom: "കൃത്യമായ സ്ഥലത്തേക്ക് സൂം ചെയ്യൂ.",
+    done: "ലൊക്കേഷൻ തിരഞ്ഞെടുത്തു",
+    later: "ഇതിനു ശേഷം വാട്സാപ്പിലും അയയ്ക്കാം.",
+    same: "മെഷീൻ 1 ഉള്ള അതേ സ്ഥലം",
+    noMap: "മാപ്പ് തുറക്കാനായില്ല. ഇതിനു ശേഷം വാട്സാപ്പിൽ ലൊക്കേഷൻ അയയ്ക്കാം.",
+  },
+  hi: {
+    title: "यह मशीन कहाँ रहती है?",
+    mine: "मेरी अभी की लोकेशन",
+    finding: "लोकेशन ढूँढ रहे हैं…",
+    notFound: "लोकेशन नहीं मिली। जगह खोजें या मैप खिसकाएँ।",
+    search: "जगह खोजें",
+    move: "मैप खिसकाकर पिन को सही जगह पर लाएँ।",
+    zoom: "सही जगह तक ज़ूम करें।",
+    done: "लोकेशन चुन ली गई",
+    later: "इसे बाद में WhatsApp पर भी भेज सकते हैं।",
+    same: "मशीन 1 वाली जगह पर ही",
+    noMap: "मैप नहीं खुला। इसके बाद WhatsApp पर लोकेशन भेज सकते हैं।",
+  },
+  ta: {
+    title: "இந்த மெஷின் எங்கே உள்ளது?",
+    mine: "எனது தற்போதைய இடம்",
+    finding: "இடத்தைக் கண்டறிகிறோம்…",
+    notFound: "இடம் கிடைக்கவில்லை. இடத்தைத் தேடுங்கள் அல்லது மேப்பை நகர்த்துங்கள்.",
+    search: "இடத்தைத் தேடுங்கள்",
+    move: "பின் சரியான இடத்தில் வரும்படி மேப்பை நகர்த்துங்கள்.",
+    zoom: "சரியான இடத்திற்கு ஜூம் செய்யுங்கள்.",
+    done: "இடம் தேர்ந்தெடுக்கப்பட்டது",
+    later: "இதை பின்னர் WhatsApp-இலும் அனுப்பலாம்.",
+    same: "மெஷின் 1 உள்ள அதே இடம்",
+    noMap: "மேப் திறக்கவில்லை. இதன் பிறகு WhatsApp-இல் லொகேஷனை அனுப்பலாம்.",
+  },
+  kn: {
+    title: "ಈ ಮೆಷಿನ್ ಎಲ್ಲಿದೆ?",
+    mine: "ನನ್ನ ಈಗಿನ ಸ್ಥಳ",
+    finding: "ಸ್ಥಳ ಹುಡುಕುತ್ತಿದ್ದೇವೆ…",
+    notFound: "ಸ್ಥಳ ಸಿಗಲಿಲ್ಲ. ಸ್ಥಳವನ್ನು ಹುಡುಕಿ ಅಥವಾ ಮ್ಯಾಪ್ ಸರಿಸಿ.",
+    search: "ಸ್ಥಳ ಹುಡುಕಿ",
+    move: "ಪಿನ್ ಸರಿಯಾದ ಸ್ಥಳಕ್ಕೆ ಬರುವಂತೆ ಮ್ಯಾಪ್ ಸರಿಸಿ.",
+    zoom: "ಸರಿಯಾದ ಸ್ಥಳಕ್ಕೆ ಜೂಮ್ ಮಾಡಿ.",
+    done: "ಸ್ಥಳ ಆಯ್ಕೆಯಾಗಿದೆ",
+    later: "ಇದನ್ನು ನಂತರ WhatsApp ನಲ್ಲೂ ಕಳುಹಿಸಬಹುದು.",
+    same: "ಮೆಷಿನ್ 1 ಇರುವ ಸ್ಥಳವೇ",
+    noMap: "ಮ್ಯಾಪ್ ತೆರೆಯಲಿಲ್ಲ. ಇದರ ನಂತರ WhatsApp ನಲ್ಲಿ ಲೊಕೇಶನ್ ಕಳುಹಿಸಬಹುದು.",
+  },
+};

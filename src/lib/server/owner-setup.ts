@@ -26,6 +26,14 @@ export function madeBy(m: { type_code: string; company: string | null; model: st
   return company && [company.name, company.models.find((x) => x === m.model)].filter(Boolean).join(" ");
 }
 
+type Named = Pick<Kept, "id" | "type_code" | "company" | "model">;
+/** The name of one machine, with "#2" when the owner has more with the same name. `all` is oldest first. */
+export function nameAmong(all: Named[], m: Named, lang: Lang) {
+  const name = machineLabel(m, lang);
+  const same = all.filter((x) => machineLabel(x, lang) === name);
+  return same.length > 1 ? `${name} #${same.findIndex((x) => x.id === m.id) + 1}` : name;
+}
+
 const list = (clientId: number, waId: string) => sql<Kept[]>`
   SELECT m.id, m.type_code, m.company, m.model, m.located_at
   FROM rental.owner_machines m JOIN rental.machine_owners o ON o.id = m.owner_id
@@ -49,8 +57,10 @@ export async function nextOwnerQuestion(clientId: number, waId: string, lang: La
   if (!all || !missing) return null;
   const t = setup[lang];
 
-  if (!askForPin && all.some((m) => m.located_at)) {
-    const text = t.whereOthers.replace("{machines}", `• ${machineLabel(missing, lang)}`);
+  // "Same place" copies the place that was sent last, so that machine is named.
+  const last = all.filter((m) => m.located_at).sort((a, b) => b.located_at!.getTime() - a.located_at!.getTime())[0];
+  if (!askForPin && last) {
+    const text = t.whereOthers.replace("{machine}", () => nameAmong(all, missing, lang)).replace("{other}", () => nameAmong(all, last, lang));
     return {
       type: "interactive",
       summary: `${text}\n[${t.samePlace}] [${t.otherPlace}]`,
@@ -66,12 +76,12 @@ export async function nextOwnerQuestion(clientId: number, waId: string, lang: La
       },
     };
   }
-  return askForPlace(missing, lang);
+  return askForPlace(missing, all, lang);
 }
 
 /** WhatsApp's "Send location" button for one machine. */
-export function askForPlace(m: Pick<Kept, "type_code" | "company" | "model">, lang: Lang): OutgoingMessage {
-  const text = setup[lang].whereOne.replace("{machines}", `• ${machineLabel(m, lang)}`);
+export function askForPlace(m: Named, all: Named[], lang: Lang): OutgoingMessage {
+  const text = setup[lang].whereOne.replace("{machine}", () => nameAmong(all, m, lang));
   return { type: "interactive", summary: text, interactive: { type: "location_request_message", body: { text }, action: { name: "send_location" } } };
 }
 
