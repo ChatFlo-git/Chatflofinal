@@ -243,7 +243,7 @@ async function askLanguage(say: (m: OutgoingMessage) => Promise<unknown>, welcom
 
 function roleMessage(lang: Lang): OutgoingMessage {
   const t = chat[lang];
-  const body = `${t.roleQuestion}\n\n*${t.ownMachine}*\n${t.ownHint}\n\n*${t.needMachine}*\n${t.needHint}`;
+  const body = `👋 *${t.roleQuestion}*\n\n🔑 *${t.ownMachine}*\n${t.ownHint}\n\n🚜 *${t.needMachine}*\n${t.needHint}`;
   return {
     type: "interactive",
     summary: body,
