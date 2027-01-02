@@ -154,7 +154,7 @@ export async function confirmRegistration(clientId: number, o: OwnerInput) {
   const t = strings[o.language];
   const names = o.machines.map((m) => `• ${machines.find((x) => x.code === m.typeCode)?.name[o.language] ?? t.otherMachine}`);
   const say = (message: Parameters<typeof send>[0]["message"]) => send({ clientId, phoneNumberId: open.phone_number_id, to: o.waId, sentBy: "auto_reply", message });
-  await say({ type: "text", text: `✅ ${t.doneTitle}\n\n${names.join("\n")}\n\n${t.doneText}` });
+  await say({ type: "text", text: `✅ *${t.doneTitle}*\n\n${names.join("\n")}\n\n${t.doneText}` });
 
   // From here their answers in the chat are an owner's, in the language they chose there (else the form's).
   const [state] = await sql<{ language: string }[]>`
