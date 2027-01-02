@@ -81,7 +81,7 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
   }
 
   if (asksForLanguage(text)) {
-    await say(languageMessage());
+    await say(languageMessage(!before.language));
     return true;
   }
 
@@ -101,7 +101,7 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
   if (wanted === "customer") await startBooking(m.clientId, m.contactId, askedFor, text);
 
   if (!now.language) {
-    if (await mayAsk(m.contactId, startOver)) await say(languageMessage());
+    if (await mayAsk(m.contactId, startOver)) await say(languageMessage(true));
     return true;
   }
   if (!now.role) {
@@ -195,17 +195,21 @@ async function mayAsk(contactId: number, startOver: boolean) {
   return rows.length > 0;
 }
 
-function languageMessage(): OutgoingMessage {
+/** `welcome` for someone new; otherwise they asked to change the language. */
+function languageMessage(welcome: boolean): OutgoingMessage {
+  const header = welcome ? languageMenu.welcome : languageMenu.change;
+  const body = welcome ? `${languageMenu.about}\n\n${languageMenu.body}` : languageMenu.body;
   return {
     type: "interactive",
-    summary: `${languageMenu.header}\n${languageMenu.body}`,
+    summary: `${header}\n${body}`,
     interactive: {
       type: "list",
-      header: { type: "text", text: languageMenu.header },
-      body: { text: languageMenu.body },
+      header: { type: "text", text: header },
+      body: { text: body },
+      footer: { text: languageMenu.footer },
       action: {
         button: languageMenu.button,
-        sections: [{ title: "Language", rows: languageMenu.rows.map((r) => ({ id: `lang:${r.lang}`, title: r.title })) }],
+        sections: [{ title: languageMenu.button, rows: languageMenu.rows.map((r) => ({ id: `lang:${r.lang}`, title: r.title, ...(r.description ? { description: r.description } : {}) })) }],
       },
     },
   };
@@ -213,12 +217,13 @@ function languageMessage(): OutgoingMessage {
 
 function roleMessage(lang: Lang): OutgoingMessage {
   const t = chat[lang];
+  const body = `${t.roleQuestion}\n\n*${t.ownMachine}*\n${t.ownHint}\n\n*${t.needMachine}*\n${t.needHint}`;
   return {
     type: "interactive",
-    summary: `${t.roleQuestion}\n[${t.ownMachine}] [${t.needMachine}]`,
+    summary: body,
     interactive: {
       type: "button",
-      body: { text: t.roleQuestion },
+      body: { text: body },
       action: {
         buttons: [
           { type: "reply", reply: { id: "role:owner", title: t.ownMachine } },
