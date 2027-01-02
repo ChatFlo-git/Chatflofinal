@@ -81,12 +81,12 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
   }
 
   if (asksForLanguage(text)) {
-    await say(languageMessage(!before.language));
+    await askLanguage(say, !before.language);
     return true;
   }
 
   if (tap === "lang" && value === "more") {
-    await say(moreLanguagesMessage());
+    await say(otherLanguagesMessage()); // a button in messages sent before 2 January 2027
     return true;
   }
 
@@ -107,7 +107,7 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
   if (wanted === "customer") await startBooking(m.clientId, m.contactId, askedFor, text);
 
   if (!now.language) {
-    if (await mayAsk(m.contactId, startOver)) await say(languageMessage(true));
+    if (await mayAsk(m.contactId, startOver)) await askLanguage(say, true);
     return true;
   }
   if (!now.role) {
@@ -205,14 +205,15 @@ async function mayAsk(contactId: number, startOver: boolean) {
 async function languageWasAsked(contactId: number) {
   const [last] = await sql<{ body: string | null }[]>`
     SELECT body FROM messages WHERE contact_id = ${contactId} AND direction = 'out' AND status <> 'failed' ORDER BY created_at DESC, id DESC LIMIT 1`;
-  return !!last?.body && (last.body.includes(languageMenu.body) || last.body.includes(languageMenu.moreBody));
+  return !!last?.body && (last.body.includes(languageMenu.body) || last.body.includes(languageMenu.second));
 }
+
+const languageButtons = (rows: typeof languageMenu.rows) => ({ buttons: rows.map((r) => ({ type: "reply", reply: { id: `lang:${r.lang}`, title: r.title } })) });
 
 /** `welcome` for someone new, with the picture; otherwise they asked to change the language. */
 function languageMessage(welcome: boolean): OutgoingMessage {
   const list = languageMenu.rows.map((r, n) => `${n + 1}️⃣ ${r.title}${r.english ? ` (${r.english})` : ""}`).join("\n");
   const body = [welcome ? languageMenu.welcome : languageMenu.change, languageMenu.body, list, languageMenu.tap].join("\n\n");
-  const button = (id: string, title: string) => ({ type: "reply", reply: { id: `lang:${id}`, title } });
   return {
     type: "interactive",
     summary: body,
@@ -221,23 +222,23 @@ function languageMessage(welcome: boolean): OutgoingMessage {
       ...(welcome ? { header: { type: "image", image: { link: `${site.url}${languageMenu.image}` } } } : {}),
       body: { text: body },
       footer: { text: languageMenu.later },
-      action: { buttons: [...languageMenu.rows.slice(0, 2).map((r) => button(r.lang, r.title)), button("more", languageMenu.more)] },
+      action: languageButtons(languageMenu.rows.slice(0, 3)),
     },
   };
 }
 
-/** The languages without a button of their own. */
-function moreLanguagesMessage(): OutgoingMessage {
-  const rows = languageMenu.rows.slice(2);
-  return {
-    type: "interactive",
-    summary: `${languageMenu.moreBody}\n${rows.map((r) => r.title).join(" · ")}`,
-    interactive: {
-      type: "list",
-      body: { text: `${languageMenu.moreBody}\n\n${rows.map((r) => `${languageMenu.rows.indexOf(r) + 1}️⃣ ${r.title} (${r.english})`).join("\n")}` },
-      action: { button: languageMenu.more, sections: [{ title: languageMenu.more, rows: rows.map((r) => ({ id: `lang:${r.lang}`, title: r.title, description: r.english })) }] },
-    },
-  };
+/** The buttons that do not fit under the first message. */
+const otherLanguagesMessage = (): OutgoingMessage => ({
+  type: "interactive",
+  summary: `${languageMenu.second}\n${languageMenu.rows.slice(3).map((r) => `[${r.title}]`).join(" ")}`,
+  interactive: { type: "button", body: { text: languageMenu.second }, action: languageButtons(languageMenu.rows.slice(3)) },
+});
+
+/** Both messages. The pause lets the picture arrive first: WhatsApp does not promise the order. */
+async function askLanguage(say: (m: OutgoingMessage) => Promise<unknown>, welcome: boolean) {
+  await say(languageMessage(welcome));
+  await new Promise((done) => setTimeout(done, welcome ? 2000 : 500));
+  await say(otherLanguagesMessage());
 }
 
 function roleMessage(lang: Lang): OutgoingMessage {
