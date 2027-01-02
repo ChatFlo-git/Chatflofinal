@@ -160,7 +160,7 @@ const MAX_CONFIRMATIONS_PER_DAY = 10;
 const confirmationTitle = (lang: Lang) => `✅ *${strings[lang].doneTitle}*`;
 
 /**
- * "Registration received" in the WhatsApp chat, then the first question about the machines. Only when that number wrote to us in the last
+ * "Registration received" in the WhatsApp chat, with the first question about the machines in the same message. Only when that number wrote to us in the last
  * 24 hours: WhatsApp allows ordinary messages only then (later needs an approved template).
  * The form is public, so nothing typed into it is repeated here: only names from our own machine list.
  */
@@ -172,18 +172,16 @@ export async function confirmRegistration(clientId: number, o: OwnerInput) {
              AND split_part(x.body, E'\\n', 1) IN ${sql(LANGS.map(confirmationTitle))} AND x.created_at > now() - interval '24 hours') < ${MAX_CONFIRMATIONS_PER_DAY})
     ORDER BY m.created_at DESC LIMIT 1`;
   if (!open) return;
-  const t = strings[o.language];
-  const names = o.machines.map((m) => `• ${machines.find((x) => x.code === m.typeCode)?.name[o.language] ?? t.otherMachine}`);
-  const say = (message: Parameters<typeof send>[0]["message"]) => send({ clientId, phoneNumberId: open.phone_number_id, to: o.waId, sentBy: "auto_reply", message });
-  await say({ type: "text", text: `${confirmationTitle(o.language)}\n\n${names.join("\n")}\n\n${t.doneText}` });
-
   // From here their answers in the chat are an owner's, in the language they chose there (else the form's).
   const [state] = await sql<{ language: string }[]>`
     INSERT INTO rental.chat_state (contact_id, client_id, language, role) VALUES (${open.contact_id}, ${clientId}, ${o.language}, 'owner')
     ON CONFLICT (contact_id) DO UPDATE SET role = 'owner', language = COALESCE(rental.chat_state.language, EXCLUDED.language), updated_at = now()
     RETURNING language`;
-  const question = await nextOwnerQuestion(clientId, o.waId, isLang(state.language) ? state.language : o.language);
-  if (question) await say(question);
+  const lang = isLang(state.language) ? state.language : o.language;
+  const names = o.machines.map((m) => `• ${machines.find((x) => x.code === m.typeCode)?.name[lang] ?? strings[lang].otherMachine}`);
+  const received = `${confirmationTitle(lang)}\n\n${names.join("\n")}\n\n`;
+  const message = (await nextOwnerQuestion(clientId, o.waId, lang, false, received)) ?? { type: "text" as const, text: received + strings[lang].doneText };
+  await send({ clientId, phoneNumberId: open.phone_number_id, to: o.waId, sentBy: "auto_reply", message });
 }
 
 export interface OwnerRow {
