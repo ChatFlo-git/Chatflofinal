@@ -5,22 +5,31 @@ import type { Lang } from "./owner-form";
 
 export type Role = "customer" | "owner";
 
-/** One message for everyone: the language is not known yet. Lines and rows are in the same order. */
+/**
+ * One message for everyone: the language is not known yet. WhatsApp allows 3 buttons under a message,
+ * so the first two languages get one each and the third opens the rest. Typing the number works too.
+ */
 export const languageMenu = {
-  welcome: "Welcome to Yanthram",
-  change: "Change language",
-  about: "Construction equipment rental across Kerala.",
-  body: "തുടരാൻ നിങ്ങളുടെ ഭാഷ തിരഞ്ഞെടുക്കുക.\nPlease select your language to continue.\nதொடர உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்.\nजारी रखने के लिए अपनी भाषा चुनें।\nಮುಂದುವರಿಯಲು ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
-  footer: "To change it later, send: language",
-  button: "Select language",
+  /** In public/. Shown above the welcome. */
+  image: "/yanthram/welcome.jpg",
+  welcome: "🌐 *Welcome to Yanthram*\nConstruction equipment rental across Kerala",
+  change: "🌐 *Change language*",
+  body: "Please select your preferred language:\nതുടരാൻ നിങ്ങളുടെ ഭാഷ തിരഞ്ഞെടുക്കുക:\nதொடர உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்:\nआगे बढ़ने के लिए अपनी भाषा चुनें:\nಮುಂದುವರಿಯಲು ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ:",
+  tap: "Tap a button below, or type the number.",
+  later: "To change it later, send: language",
+  more: "More languages",
+  moreBody: "Please select your language:",
   rows: [
-    { lang: "ml", title: "മലയാളം", description: "Malayalam" },
-    { lang: "en", title: "English" },
-    { lang: "ta", title: "தமிழ்", description: "Tamil" },
-    { lang: "hi", title: "हिन्दी", description: "Hindi" },
-    { lang: "kn", title: "ಕನ್ನಡ", description: "Kannada" },
-  ] as { lang: Lang; title: string; description?: string }[],
+    { lang: "ml", title: "മലയാളം", english: "Malayalam" },
+    { lang: "en", title: "English", english: "" },
+    { lang: "ta", title: "தமிழ்", english: "Tamil" },
+    { lang: "hi", title: "हिन्दी", english: "Hindi" },
+    { lang: "kn", title: "ಕನ್ನಡ", english: "Kannada" },
+  ] as { lang: Lang; title: string; english: string }[],
 };
+
+/** "1" to "5", as numbered in the message. */
+export const numberedLanguage = (t: string): Lang | null => (/^[1-9]$/.test(t) ? (languageMenu.rows[Number(t) - 1]?.lang ?? null) : null);
 
 interface ChatText {
   roleQuestion: string;
@@ -149,7 +158,8 @@ export const asksForDeletion = (t: string) => t.includes("delete my data");
 
 const tooLong = [
   ...languageMenu.rows.map((r) => [r.title, 24] as const),
-  [languageMenu.button, 20] as const,
+  [languageMenu.more, 20] as const,
+  ...languageMenu.rows.slice(0, 2).map((r) => [r.title, 20] as const),
   ...Object.values(chat).flatMap((c) => [c.needMachine, c.ownMachine, c.ownerButton].map((s) => [s, 20] as const)),
 ].filter(([s, max]) => s.length > max);
 if (tooLong.length) throw new Error(`Longer than WhatsApp allows: ${tooLong.map(([s]) => s).join(", ")}`);
