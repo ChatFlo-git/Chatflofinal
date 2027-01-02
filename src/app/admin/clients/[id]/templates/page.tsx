@@ -11,9 +11,10 @@ export const dynamic = "force-dynamic";
 
 const ABOUT: Record<string, { title: string; when: string }> = {
   owner_approved: { title: "Owner is approved", when: "Sent to the owner when you click Approve." },
-  job_request: { title: "New job for an owner", when: "Sent to the owner when a customer picks their machine." },
-  machine_available: { title: "Machine is available", when: "Sent to the customer when the owner says yes." },
-  machine_not_free: { title: "Machine is not free", when: "Sent to the customer when the owner says no." },
+  job_offer: { title: "New job for an owner", when: "Sent to all owners nearby when a customer needs a machine." },
+  machine_chosen: { title: "Your machine was chosen", when: "Sent to the owner when the customer chooses their machine." },
+  machines_ready: { title: "Machines are available", when: "Sent to the customer when an owner is available." },
+  owners_to_call: { title: "Owners to call", when: "Sent to you, 5 minutes after a request, with the owners who have not answered." },
 };
 const STATUS: Record<string, string> = { APPROVED: "✅ Approved", PENDING: "⏳ Meta is checking", REJECTED: "❌ Rejected", PAUSED: "Paused by Meta", DISABLED: "Disabled by Meta" };
 

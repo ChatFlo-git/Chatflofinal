@@ -558,6 +558,23 @@ function useAction(url: string) {
   return { busy, msg, run };
 }
 
+/** The WhatsApp number that gets the owners who have not answered. */
+export function AlertNumber({ clientId, value }: { clientId: number; value: string | null }) {
+  const { busy, msg, run } = useAction(`/api/admin/clients/${clientId}/requests`);
+  const [number, setNumber] = useState(value ? value.slice(2) : "");
+  return (
+    <div className="rounded-2xl border border-ink-200 p-5">
+      <label htmlFor="alert-number" className="block font-semibold text-ink-900">Your WhatsApp number</label>
+      <p className="text-sm text-ink-600">Owners who have not answered after 5 minutes are sent here, so that you can give them a missed call.</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <input id="alert-number" className="min-h-10 rounded-lg border border-ink-300 px-3" inputMode="tel" placeholder="10-digit mobile number" value={number} onChange={(e) => setNumber(e.target.value)} />
+        <button className={btnGhost} disabled={busy} onClick={() => void run({ action: "alert", number })}>Save</button>
+      </div>
+      <Msg m={msg} />
+    </div>
+  );
+}
+
 export function RequestButtons({ clientId, buttons }: { clientId: number; buttons: { label: string; body: Record<string, unknown>; confirm?: string }[] }) {
   const { busy, msg, run } = useAction(`/api/admin/clients/${clientId}/requests`);
   return (
