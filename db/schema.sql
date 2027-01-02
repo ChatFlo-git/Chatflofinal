@@ -202,3 +202,20 @@ CREATE TABLE IF NOT EXISTS rental.offers (
   UNIQUE (request_id, machine_id)
 );
 CREATE INDEX IF NOT EXISTS offers_machine_idx ON rental.offers(machine_id, status);
+
+-- Single days an owner marked busy in the calendar. available = false still means busy until they change it.
+CREATE TABLE IF NOT EXISTS rental.busy_days (
+  machine_id BIGINT NOT NULL REFERENCES rental.owner_machines(id) ON DELETE CASCADE,
+  day        DATE NOT NULL,
+  PRIMARY KEY (machine_id, day)
+);
+-- "Busy until" from the earlier chat menu becomes single days; the column is not used any more.
+INSERT INTO rental.busy_days (machine_id, day)
+  SELECT id, generate_series(current_date, busy_until, interval '1 day')::date FROM rental.owner_machines WHERE busy_until >= current_date
+  ON CONFLICT DO NOTHING;
+UPDATE rental.owner_machines SET busy_until = NULL WHERE busy_until IS NOT NULL;
+
+-- A machine its owner deleted: kept for past bookings, shown nowhere.
+ALTER TABLE rental.owner_machines ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+-- The machine whose new place the owner is about to send.
+ALTER TABLE rental.chat_state ADD COLUMN IF NOT EXISTS moving_machine_id BIGINT REFERENCES rental.owner_machines(id) ON DELETE SET NULL;

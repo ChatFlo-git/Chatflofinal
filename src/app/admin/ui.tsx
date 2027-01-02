@@ -558,22 +558,6 @@ function useAction(url: string) {
   return { busy, msg, run };
 }
 
-/** Busy until a day, busy with no end date, or free. */
-export function MachineBusy({ clientId, machineId, isBusy }: { clientId: number; machineId: number; isBusy: boolean }) {
-  const { busy, msg, run } = useAction(`/api/admin/clients/${clientId}/owners`);
-  const [day, setDay] = useState("");
-  return (
-    <div className="mt-2">
-      <div className="flex flex-wrap items-center gap-2">
-        {isBusy && <button className={btnGhost} disabled={busy} onClick={() => run({ machineId, busyUntil: null })}>Mark free</button>}
-        <input type="date" aria-label="Busy until" className="rounded-lg border border-ink-200 px-3 py-1.5 text-sm" value={day} onChange={(e) => setDay(e.target.value)} />
-        <button className={btnGhost} disabled={busy} onClick={() => run({ machineId, busyUntil: day || "open" })}>{day ? "Busy until this day" : "Busy, no end date"}</button>
-      </div>
-      <Msg m={msg} />
-    </div>
-  );
-}
-
 export function RequestButtons({ clientId, buttons }: { clientId: number; buttons: { label: string; body: Record<string, unknown>; confirm?: string }[] }) {
   const { busy, msg, run } = useAction(`/api/admin/clients/${clientId}/requests`);
   return (

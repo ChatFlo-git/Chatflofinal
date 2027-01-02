@@ -5,7 +5,7 @@ import {
   LANGS, LANG_NAMES, MAX_MACHINES, OLDEST_YEAR, OTHER, categories, districts, indianMobile, machines, strings, type Lang, type Strings,
 } from "@/content/yanthram/owner-form";
 
-interface MachineState {
+export interface MachineState {
   key: number; category: string; typeCode: string; typeOther: string; company: string; companyOther: string; model: string; modelOther: string; year: string;
   rateHour: string; rateDay: string; rateTrip: string; operator: string; travel: string; transportCharge: string;
 }
@@ -18,7 +18,7 @@ const box = "mt-1 block min-h-12 w-full rounded-xl border bg-white px-3 py-2 tex
 const border = (err?: string) => (err ? "border-red-600" : "border-[#c9c4ba]");
 const label = "block text-base font-semibold text-[#161616]";
 
-type Errors = Record<string, string>;
+export type Errors = Record<string, string>;
 
 function Err({ id, text }: { id: string; text?: string }) {
   return text ? <p id={id} className="mt-1 text-sm font-medium text-red-700">{text}</p> : null;
@@ -100,7 +100,9 @@ function search(q: string) {
     .map(({ m }) => m);
 }
 
-function MachineFields({ t, lang, m, prefix, errors, set, thisYear }: {
+export function MachineFields({ t, lang, m, prefix, errors, set, thisYear, fixedType }: {
+  /** When editing a saved machine: its type cannot be changed. */
+  fixedType?: boolean;
   t: Strings; lang: Lang; m: MachineState; prefix: string; errors: Errors; set: (p: Partial<MachineState>) => void; thisYear: number;
 }) {
   const [q, setQ] = useState("");
@@ -121,7 +123,7 @@ function MachineFields({ t, lang, m, prefix, errors, set, thisYear }: {
       {m.typeCode ? (
         <div className="flex items-center justify-between gap-3 rounded-xl bg-[#161616] px-4 py-3 text-white">
           <span className="font-semibold">{type ? type.name[lang] : t.otherMachine}</span>
-          <button type="button" className="min-h-10 shrink-0 rounded-lg px-3 text-sm font-semibold text-[#F5B800] underline" onClick={() => pick("")}>{t.change}</button>
+          {!fixedType && <button type="button" className="min-h-10 shrink-0 rounded-lg px-3 text-sm font-semibold text-[#F5B800] underline" onClick={() => pick("")}>{t.change}</button>}
         </div>
       ) : (
         <>
@@ -147,7 +149,7 @@ function MachineFields({ t, lang, m, prefix, errors, set, thisYear }: {
         </>
       )}
 
-      {m.typeCode === OTHER && <Input t={t} name={f("typeOther")} title={t.typeMachine} value={m.typeOther} onChange={(typeOther) => set({ typeOther })} error={e("typeOther")} maxLength={80} />}
+      {m.typeCode === OTHER && !fixedType && <Input t={t} name={f("typeOther")} title={t.typeMachine} value={m.typeOther} onChange={(typeOther) => set({ typeOther })} error={e("typeOther")} maxLength={80} />}
       {type?.companies && (
         <>
           <Select t={t} name={f("company")} title={t.company} value={m.company} onChange={(v) => set({ company: v, companyOther: "", model: "", modelOther: "" })} error={e("company")}
@@ -186,6 +188,71 @@ function MachineFields({ t, lang, m, prefix, errors, set, thisYear }: {
 
 const rupees = (v: string) => Number(v.replace(/[₹,\s]/g, ""));
 
+/** The errors of one machine, as wording keys. */
+export function machineErrors(m: MachineState, prefix: string) {
+  const e: Record<string, keyof Strings> = {};
+  const need = (k: keyof MachineState) => { if (!String(m[k]).trim()) e[`${prefix}${k}`] = "errRequired"; };
+  need("typeCode");
+  if (!m.typeCode) return e;
+  if (m.typeCode === OTHER) need("typeOther");
+  const companies = machines.find((x) => x.code === m.typeCode)?.companies;
+  if (companies) {
+    need("company");
+    if (m.company === OTHER) need("companyOther");
+    const models = companies.find((c) => c.name === m.company)?.models ?? [];
+    if (models.length > 0) need("model");
+    if (m.company && (models.length === 0 || m.model === OTHER)) need("modelOther");
+  }
+  const given = RATES.filter(([k]) => m[k].trim());
+  if (given.length === 0) e[`${prefix}rateHour`] = "errRate";
+  for (const [k] of given) if (!(rupees(m[k]) >= 1 && rupees(m[k]) <= 1_000_000)) e[`${prefix}${k}`] = "errAmount";
+  for (const k of ["year", "operator", "travel"] as const) need(k);
+  return e;
+}
+
+/** What the server expects for one machine. */
+export const machinePayload = (m: MachineState) => ({
+  typeCode: m.typeCode, typeOther: m.typeOther,
+  company: m.company === OTHER ? m.companyOther : m.company,
+  model: m.model && m.model !== OTHER ? m.model : m.modelOther,
+  year: m.year === "unknown" ? null : Number(m.year),
+  ...Object.fromEntries(RATES.map(([k]) => [k, m[k].trim() ? rupees(m[k]) : null])),
+  operator: m.operator === "yes", travel: m.travel, transportCharge: m.transportCharge,
+});
+
+/** Moves to the first field with an error. */
+export function showFirstError(form: HTMLFormElement | null, e: Record<string, unknown>) {
+  const first = [...(form?.querySelectorAll<HTMLElement>("[data-field]") ?? [])].find((el) => e[el.dataset.field ?? ""]);
+  first?.focus({ preventScroll: true });
+  (first?.closest("fieldset") ?? first)?.scrollIntoView({ block: "center" });
+}
+
+/** Phones only. Must follow a tap within a few seconds or the browser blocks it; whatsapp:// (not wa.me)
+ *  so that a blocked attempt leaves the page and its button in place. */
+export function backToChat(whatsapp: string) {
+  if (/Android|iPhone|iPad/i.test(navigator.userAgent)) setTimeout(() => { window.location.href = `whatsapp://send?phone=${whatsapp}`; }, 1500);
+}
+
+/** The dark top with the brand and the language buttons. */
+export function FormHeader({ brand, lang, setLang, children }: { brand: string; lang: Lang; setLang: (l: Lang) => void; children?: React.ReactNode }) {
+  return (
+    <header className="bg-[#161616] text-white">
+      <div className="mx-auto max-w-xl px-4 pb-6 pt-4">
+        <p className="text-lg font-bold text-[#F5B800]">{brand}</p>
+        <div role="group" aria-label="Language" className="mt-3 flex flex-wrap gap-2">
+          {LANGS.map((l) => (
+            <button key={l} type="button" lang={l} aria-pressed={l === lang} onClick={() => setLang(l)}
+              className={`min-h-10 rounded-lg px-3 text-sm font-semibold ${l === lang ? "bg-[#F5B800] text-[#161616]" : "bg-white/10 text-white"}`}>
+              {LANG_NAMES[l]}
+            </button>
+          ))}
+        </div>
+        {children}
+      </div>
+    </header>
+  );
+}
+
 export function OwnerForm({ slug, brand, whatsapp, privacyUrl, chatNumber, initialLang, thisYear }: {
   /** Set when the form was opened from the chat: the number is known and is not asked. */
   chatNumber: { sealed: string; last4: string } | null;
@@ -221,22 +288,7 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, chatNumber, initi
     if (!fromChat && !indianMobile(owner.whatsapp)) e.whatsapp = "errPhone";
     if (owner.altPhone.trim() && !indianMobile(owner.altPhone)) e.altPhone = "errPhone";
     for (const m of list) {
-      const need = (k: keyof MachineState) => { if (!String(m[k]).trim()) e[`m${m.key}.${k}`] = "errRequired"; };
-      need("typeCode");
-      if (!m.typeCode) continue;
-      if (m.typeCode === OTHER) need("typeOther");
-      const companies = machines.find((x) => x.code === m.typeCode)?.companies;
-      if (companies) {
-        need("company");
-        if (m.company === OTHER) need("companyOther");
-        const models = companies.find((c) => c.name === m.company)?.models ?? [];
-        if (models.length > 0) need("model");
-        if (m.company && (models.length === 0 || m.model === OTHER)) need("modelOther");
-      }
-      const given = RATES.filter(([k]) => m[k].trim());
-      if (given.length === 0) e[`m${m.key}.rateHour`] = "errRate";
-      for (const [k] of given) if (!(rupees(m[k]) >= 1 && rupees(m[k]) <= 1_000_000)) e[`m${m.key}.${k}`] = "errAmount";
-      for (const k of ["year", "operator", "travel"] as const) need(k);
+      Object.assign(e, machineErrors(m, `m${m.key}.`));
     }
     if (!consent) e.consent = "errRequired";
     return e;
@@ -247,9 +299,7 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, chatNumber, initi
     const e = validate();
     setErrors(e);
     if (Object.keys(e).length > 0) {
-      const first = [...(formRef.current?.querySelectorAll<HTMLElement>("[data-field]") ?? [])].find((el) => e[el.dataset.field ?? ""]);
-      first?.focus({ preventScroll: true });
-      (first?.closest("fieldset") ?? first)?.scrollIntoView({ block: "center" });
+      showFirstError(formRef.current, e);
       return;
     }
     setStatus("sending");
@@ -261,22 +311,13 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, chatNumber, initi
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           submissionId: submissionId.current, language: lang, consent, website, ...owner, sealed: fromChat?.sealed,
-          machines: list.map((m) => ({
-            typeCode: m.typeCode, typeOther: m.typeOther,
-            company: m.company === OTHER ? m.companyOther : m.company,
-            model: m.model && m.model !== OTHER ? m.model : m.modelOther,
-            year: m.year === "unknown" ? null : Number(m.year),
-            ...Object.fromEntries(RATES.map(([k]) => [k, m[k].trim() ? rupees(m[k]) : null])),
-            operator: m.operator === "yes", travel: m.travel, transportCharge: m.transportCharge,
-          })),
+          machines: list.map(machinePayload),
         }),
       });
       if (!res.ok) throw new Error(String(res.status));
       setStatus("done");
       window.scrollTo(0, 0);
-      // Phones: go back to the chat by itself. Must follow the tap within a few seconds or the browser blocks it;
-      // whatsapp:// (not wa.me) so that a blocked attempt leaves this page and its button in place.
-      if (/Android|iPhone|iPad/i.test(navigator.userAgent)) setTimeout(() => { window.location.href = `whatsapp://send?phone=${whatsapp}`; }, 1500);
+      backToChat(whatsapp);
     } catch {
       setStatus("failed");
     }
@@ -284,25 +325,14 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, chatNumber, initi
 
   return (
     <div lang={lang} className="min-h-screen bg-[#F7F4EE] pb-16 text-[#161616]">
-      <header className="bg-[#161616] text-white">
-        <div className="mx-auto max-w-xl px-4 pb-6 pt-4">
-          <p className="text-lg font-bold text-[#F5B800]">{brand}</p>
-          <div role="group" aria-label="Language" className="mt-3 flex flex-wrap gap-2">
-            {LANGS.map((l) => (
-              <button key={l} type="button" lang={l} aria-pressed={l === lang} onClick={() => setLang(l)}
-                className={`min-h-10 rounded-lg px-3 text-sm font-semibold ${l === lang ? "bg-[#F5B800] text-[#161616]" : "bg-white/10 text-white"}`}>
-                {LANG_NAMES[l]}
-              </button>
-            ))}
-          </div>
-          {status !== "done" && (
-            <>
-              <h1 className="mt-5 text-2xl font-bold leading-snug">{t.title}</h1>
-              <p className="mt-1 text-base text-white/85">{t.intro}</p>
-            </>
-          )}
-        </div>
-      </header>
+      <FormHeader brand={brand} lang={lang} setLang={setLang}>
+        {status !== "done" && (
+          <>
+            <h1 className="mt-5 text-2xl font-bold leading-snug">{t.title}</h1>
+            <p className="mt-1 text-base text-white/85">{t.intro}</p>
+          </>
+        )}
+      </FormHeader>
 
       {status === "done" ? (
         <div role="status" className="mx-auto max-w-xl px-4 pt-10">
