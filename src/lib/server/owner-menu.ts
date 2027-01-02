@@ -27,6 +27,8 @@ export interface OwnedMachine {
   travel: string;
   transport_charge: string | null;
   located: boolean;
+  lat: number | null;
+  lng: number | null;
   available: boolean;
   busy: string[];
   booked: string[];
@@ -34,7 +36,7 @@ export interface OwnedMachine {
 
 /** All machines of this number, oldest first. */
 export const ownedMachines = (clientId: number, waId: string) => sql<OwnedMachine[]>`
-  SELECT m.id, m.type_code, m.type_other, m.company, m.model, m.year, m.rate_hour, m.rate_day, m.rate_trip, m.operator, m.travel, m.transport_charge, m.located_at IS NOT NULL AS located, m.available,
+  SELECT m.id, m.type_code, m.type_other, m.company, m.model, m.year, m.rate_hour, m.rate_day, m.rate_trip, m.operator, m.travel, m.transport_charge, m.located_at IS NOT NULL AS located, m.lat, m.lng, m.available,
          COALESCE((SELECT array_agg(d.day::text ORDER BY d.day) FROM rental.busy_days d WHERE d.machine_id = m.id AND d.day >= ${dayIn(0)}::date), '{}') AS busy,
          COALESCE((SELECT array_agg(r.needed_on::text ORDER BY r.needed_on) FROM rental.requests r WHERE r.machine_id = m.id AND r.status = 'confirmed' AND r.needed_on >= ${dayIn(0)}::date), '{}') AS booked
   FROM rental.owner_machines m JOIN rental.machine_owners o ON o.id = m.owner_id
@@ -115,7 +117,7 @@ export async function ownerAction(who: Who, value: string): Promise<OutgoingMess
   if (action === "edit") return [link(fill(t.editText), t.openForm, manageLink("machine", slug, clientId, waId, lang, m.id))];
   if (action === "move") {
     await sql`UPDATE rental.chat_state SET moving_machine_id = ${m.id} WHERE contact_id = ${contactId}`;
-    return [askForPlace(m, lang)];
+    return [askForPlace(m, all, lang)];
   }
   if (action === "delete") {
     if (m.booked.length) return [text(fill(t.hasBooking))];
@@ -272,7 +274,8 @@ export async function saveMachine(clientId: number, waId: string, machineId: num
   const n = parseMachine({ ...(raw && typeof raw === "object" ? raw : {}), typeCode: m.type_code, typeOther: m.type_other ?? strings.en.otherMachine });
   const rows = await sql`
     UPDATE rental.owner_machines SET company = ${n.company}, model = ${n.model}, year = ${n.year}, rate_hour = ${n.rateHour}, rate_day = ${n.rateDay}, rate_trip = ${n.rateTrip},
-           operator = ${n.operator}, travel = ${n.travel}, transport_charge = ${n.transportCharge}
+           operator = ${n.operator}, travel = ${n.travel}, transport_charge = ${n.transportCharge},
+           lat = COALESCE(${n.place?.lat ?? null}, lat), lng = COALESCE(${n.place?.lng ?? null}, lng), located_at = COALESCE(${n.place ? new Date() : null}, located_at)
     WHERE id = ${m.id} AND deleted_at IS NULL RETURNING id`;
   return rows.length > 0;
 }
@@ -292,6 +295,7 @@ export async function editableMachine(clientId: number, waId: string, machineId:
       model: model ? m.model! : company?.models.length && m.model ? OTHER : "", modelOther: model ? "" : m.model ?? "",
       year: m.year ? String(m.year) : "unknown", rateHour: money(m.rate_hour), rateDay: money(m.rate_day), rateTrip: money(m.rate_trip),
       operator: m.operator ? "yes" : "no", travel: m.travel, transportCharge: m.transport_charge ?? "",
+      place: m.located && m.lat !== null && m.lng !== null ? { lat: m.lat, lng: m.lng } : null, samePlace: false,
     },
   };
 }

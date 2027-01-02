@@ -1,6 +1,8 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { mapText } from "@/content/yanthram/map";
+import { MapPicker, type Place } from "../MapPicker";
 import { ownerMenu } from "@/content/yanthram/owner-menu";
 import {
   LANGS, LANG_NAMES, MAX_MACHINES, OLDEST_YEAR, OTHER, categories, districts, indianMobile, machines, strings, type Lang, type Strings,
@@ -9,10 +11,11 @@ import {
 export interface MachineState {
   key: number; category: string; typeCode: string; typeOther: string; company: string; companyOther: string; model: string; modelOther: string; year: string;
   rateHour: string; rateDay: string; rateTrip: string; operator: string; travel: string; transportCharge: string;
+  place: Place | null; samePlace: boolean;
 }
 const blank = (key: number): MachineState => ({
   key, category: "", typeCode: "", typeOther: "", company: "", companyOther: "", model: "", modelOther: "", year: "",
-  rateHour: "", rateDay: "", rateTrip: "", operator: "", travel: "", transportCharge: "",
+  rateHour: "", rateDay: "", rateTrip: "", operator: "", travel: "", transportCharge: "", place: null, samePlace: false,
 });
 
 const box = "mt-1 block min-h-12 w-full rounded-xl border bg-white px-3 py-2 text-base text-[#161616] outline-none focus:border-[#161616] focus:ring-2 focus:ring-[#F5B800]";
@@ -212,7 +215,8 @@ export function machineErrors(m: MachineState, prefix: string) {
 }
 
 /** What the server expects for one machine. */
-export const machinePayload = (m: MachineState) => ({
+export const machinePayload = (m: MachineState, place = m.place) => ({
+  place,
   typeCode: m.typeCode, typeOther: m.typeOther,
   company: m.company === OTHER ? m.companyOther : m.company,
   model: m.model && m.model !== OTHER ? m.model : m.modelOther,
@@ -256,9 +260,11 @@ export function FormHeader({ brand, lang, setLang, children }: { brand: string; 
   );
 }
 
-export function OwnerForm({ slug, brand, whatsapp, privacyUrl, chatNumber, initialLang, thisYear }: {
+export function OwnerForm({ slug, brand, whatsapp, privacyUrl, mapsKey, chatNumber, initialLang, thisYear }: {
   /** Set when the form was opened from the chat: the number is known and is not asked. */
   chatNumber: { sealed: string; last4: string } | null;
+  /** Google Maps key, or null: then the form has no map and the chat asks for the place. */
+  mapsKey: string | null;
   slug: string; brand: string; whatsapp: string; privacyUrl: string; initialLang: Lang; thisYear: number;
 }) {
   const [lang, setLang] = useState<Lang>(initialLang);
@@ -285,6 +291,9 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, chatNumber, initi
     const keys = Object.keys(p);
     clear([...keys, ...(keys.some((k) => k.startsWith("rate")) ? ["rateHour"] : [])].map((k) => `m${key}.${k}`));
   };
+
+  /** "Same place as machine 1" follows machine 1, also when that one is moved later. */
+  const placeOf = (m: MachineState) => (m.samePlace && m !== list[0] && list[0].place ? list[0].place : m.place);
 
   function validate() {
     const e: Record<string, keyof Strings> = {};
@@ -315,7 +324,7 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, chatNumber, initi
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           submissionId: submissionId.current, language: lang, consent, website, ...owner, sealed: fromChat?.sealed,
-          machines: list.map(machinePayload),
+          machines: list.map((m) => machinePayload(m, placeOf(m))),
         }),
       });
       if (!res.ok) throw new Error(String(res.status));
@@ -371,6 +380,18 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, chatNumber, initi
                 {list.length > 1 && <button type="button" className="min-h-10 px-2 text-sm font-semibold text-red-700 underline" onClick={() => setList((x) => x.filter((y) => y.key !== m.key))}>{t.remove}</button>}
               </div>
               <MachineFields t={t} lang={lang} m={m} prefix={`m${m.key}.`} errors={shown} set={(p) => setM(m.key, p)} thisYear={thisYear} />
+              {mapsKey && m.typeCode && (
+                <div>
+                  <h3 className={label}>📍 {mapText[lang].title}</h3>
+                  {i > 0 && list[0].place && (
+                    <label className="mt-2 flex min-h-12 items-center gap-3 text-base">
+                      <input type="checkbox" className="size-6 shrink-0 accent-[#161616]" checked={m.samePlace} onChange={(e) => setM(m.key, { samePlace: e.target.checked })} />
+                      {mapText[lang].same}
+                    </label>
+                  )}
+                  {!(i > 0 && m.samePlace && list[0].place) && <div className="mt-2"><MapPicker mapsKey={mapsKey} lang={lang} value={m.place} onChange={(place) => setM(m.key, { place })} /></div>}
+                </div>
+              )}
             </section>
           ))}
           {list.length < MAX_MACHINES && (

@@ -174,3 +174,10 @@ All templates a rental client needs are on the "Messages for approval" page (`sr
 
 A registered owner gets their own menu (`src/lib/server/owner-menu.ts`, wording `src/content/yanthram/owner-menu.ts`): calendar, machines (edit, move, delete, add)
 and dashboard, which is a short text until its page exists. The calendar and edit pages open with a sealed link that works for 24 hours.
+
+## Map in the owner forms
+
+With `GOOGLE_MAPS_KEY` in Vercel (then redeploy) the registration and edit forms show a Google map for the place of each machine. Without it the chat asks.
+In Google Cloud enable **Maps JavaScript API** and **Places API (New)**, and restrict the key to those two and to the website `https://chatflo.in/*`.
+The key is visible in the page, which is normal for a browser key; the restriction protects it. A place chosen on the map is used only when the
+number came from the chat or the owner is new; otherwise the owner is asked in the chat.

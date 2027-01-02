@@ -24,5 +24,5 @@ export default async function OwnerFormPage({ params, searchParams }: Props) {
   const clientId = typeof n === "string" ? await formClient(form.wabaId).catch(() => null) : null;
   const number = clientId ? openNumber(clientId, n) : null;
   const chatNumber = number ? { sealed: n as string, last4: number.slice(-4) } : null;
-  return <OwnerForm slug={slug} brand={form.brand} whatsapp={form.whatsapp} privacyUrl={form.privacyUrl} chatNumber={chatNumber} initialLang={isLang(lang) ? lang : "ml"} thisYear={new Date().getFullYear()} />;
+  return <OwnerForm slug={slug} brand={form.brand} whatsapp={form.whatsapp} privacyUrl={form.privacyUrl} mapsKey={process.env.GOOGLE_MAPS_KEY || null} chatNumber={chatNumber} initialLang={isLang(lang) ? lang : "ml"} thisYear={new Date().getFullYear()} />;
 }
