@@ -14,6 +14,7 @@ export function EditMachine({ slug, brand, whatsapp, sealed, machine, initialLan
   const [m, setM] = useState(machine.state);
   const [errors, setErrors] = useState<Record<string, keyof Strings>>({});
   const [status, setStatus] = useState<"idle" | "sending" | "failed" | "done">("idle");
+  const [returning, setReturning] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const shown: Errors = Object.fromEntries(Object.entries(errors).map(([k, v]) => [k, t[v]]));
 
@@ -39,7 +40,7 @@ export function EditMachine({ slug, brand, whatsapp, sealed, machine, initialLan
       if (!res.ok) throw new Error(String(res.status));
       setStatus("done");
       window.scrollTo(0, 0);
-      backToChat(whatsapp);
+      setReturning(backToChat(whatsapp));
     } catch {
       setStatus("failed");
     }
@@ -51,6 +52,7 @@ export function EditMachine({ slug, brand, whatsapp, sealed, machine, initialLan
       {status === "done" ? (
         <div role="status" className="mx-auto max-w-xl px-4 pt-10">
           <h1 className="text-2xl font-bold">✅ {o.saved}</h1>
+          {returning && <p className="mt-3 text-base text-[#524F4A]">{o.returning}</p>}
           <a href={`https://wa.me/${whatsapp}`} className="mt-6 flex min-h-14 items-center justify-center rounded-xl bg-[#F5B800] px-6 text-center text-lg font-bold">{t.back}</a>
         </div>
       ) : (

@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { ownerMenu } from "@/content/yanthram/owner-menu";
 import { strings, type Lang } from "@/content/yanthram/owner-form";
 import type { CalendarMachine } from "@/lib/server/owner-menu";
-import { FormHeader } from "../owner/OwnerForm";
+import { backToChat, FormHeader } from "../owner/OwnerForm";
 
 const MONTHS = 12; // as far as a booking can be made
 
@@ -20,6 +20,7 @@ export function Calendar({ slug, brand, whatsapp, sealed, machines, today, initi
   const [id, setId] = useState(machines[0].id);
   const [month, setMonth] = useState(0);
   const [status, setStatus] = useState<"idle" | "sending" | "saved" | "failed">("idle");
+  const [returning, setReturning] = useState(false);
   const selectId = useId();
   const m = list.find((x) => x.id === id)!;
 
@@ -40,15 +41,14 @@ export function Calendar({ slug, brand, whatsapp, sealed, machines, today, initi
   async function save() {
     setStatus("sending");
     try {
-      for (const x of list.filter((y) => changed.includes(y.id))) {
-        const res = await fetch(`/api/forms/${slug}/manage`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sealed, action: "calendar", machineId: x.id, allBusy: x.allBusy, busy: x.busy }),
-        });
-        if (!res.ok) throw new Error(String(res.status));
-        setChanged((c) => c.filter((y) => y !== x.id));
-      }
+      const res = await fetch(`/api/forms/${slug}/manage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sealed, action: "calendar", machines: list.filter((x) => changed.includes(x.id)).map(({ id, allBusy, busy }) => ({ id, allBusy, busy })) }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      setChanged([]);
+      setReturning(backToChat(whatsapp));
       setStatus("saved");
     } catch {
       setStatus("failed");
@@ -120,7 +120,7 @@ export function Calendar({ slug, brand, whatsapp, sealed, machines, today, initi
       <div className="fixed inset-x-0 bottom-0 border-t border-[#e0dace] bg-[#F7F4EE] p-3">
         <div className="mx-auto max-w-xl">
           <p role="status" className={`mb-2 text-center text-sm font-semibold ${status === "failed" ? "text-red-700" : status === "saved" ? "text-[#14532d]" : ""}`}>
-            {status === "failed" ? strings[lang].errFailed : status === "saved" ? `✅ ${t.saved}` : changed.length ? t.unsaved : ""}
+            {status === "failed" ? strings[lang].errFailed : status === "saved" ? `✅ ${t.saved}${returning ? `. ${t.returning}` : ""}` : changed.length ? t.unsaved : ""}
           </p>
           {status === "saved" && !changed.length
             ? <a href={`https://wa.me/${whatsapp}`} className="flex min-h-14 items-center justify-center rounded-xl bg-[#F5B800] px-4 text-lg font-bold">{strings[lang].back}</a>

@@ -79,7 +79,7 @@ function question(j: Job, lang: Lang): OutgoingMessage {
 }
 
 /** Where to write to this number, in which language, and whether an ordinary message is allowed now (24-hour rule). */
-async function reach(clientId: number, waId: string) {
+export async function reach(clientId: number, waId: string) {
   const [r] = await sql<{ phone_number_id: string | null; open: boolean; language: string | null }[]>`
     SELECT COALESCE(
              (SELECT m.phone_number_id FROM messages m JOIN contacts c ON c.id = m.contact_id WHERE c.client_id = ${clientId} AND c.wa_id = ${waId} AND m.direction = 'in' ORDER BY m.created_at DESC LIMIT 1),
