@@ -5,7 +5,7 @@ import { openNumber } from "./form-link";
 import { send } from "./messaging";
 import { nextOwnerQuestion } from "./owner-setup";
 import {
-  MAX_MACHINES, OLDEST_YEAR, OTHER, TRAVEL, districts, indianMobile, isLang, machines, strings, type Lang,
+  LANGS, MAX_MACHINES, OLDEST_YEAR, OTHER, TRAVEL, districts, indianMobile, isLang, machines, strings, type Lang,
 } from "@/content/yanthram/owner-form";
 import { chat } from "@/content/yanthram/chat";
 
@@ -28,7 +28,7 @@ interface MachineInput {
   rateHour: number | null; rateDay: number | null; rateTrip: number | null; operator: boolean; travel: string; transportCharge: string | null;
 }
 export interface OwnerInput {
-  submissionId: string; name: string; waId: string; altPhone: string | null; district: string; place: string; language: Lang; machines: MachineInput[];
+  submissionId: string; name: string; waId: string; /** The number came sealed from the chat, not typed. */ fromChat: boolean; altPhone: string | null; district: string; place: string; language: Lang; machines: MachineInput[];
 }
 
 const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
@@ -97,6 +97,7 @@ export function parseOwnerForm(body: unknown, clientId: number): OwnerInput {
     submissionId: b.submissionId,
     name: text(b.name, "name", 80),
     waId,
+    fromChat: Boolean(b.sealed),
     altPhone,
     district: oneOf(b.district, districts.map((d) => d.id), "district"),
     place: text(b.place, "place", 80),
@@ -140,7 +141,9 @@ export async function saveOwner(clientId: number, o: OwnerInput) {
   return { isNew: added > 0 };
 }
 
+/** For numbers typed into the public form: anyone can type any number. An owner who came from the chat has no limit. */
 const MAX_CONFIRMATIONS_PER_DAY = 10;
+const confirmationTitle = (lang: Lang) => `✅ *${strings[lang].doneTitle}*`;
 
 /**
  * "Registration received" in the WhatsApp chat, then the first question about the machines. Only when that number wrote to us in the last
@@ -151,14 +154,14 @@ export async function confirmRegistration(clientId: number, o: OwnerInput) {
   const [open] = await sql<{ contact_id: number; phone_number_id: string }[]>`
     SELECT c.id AS contact_id, m.phone_number_id FROM contacts c JOIN messages m ON m.contact_id = c.id AND m.direction = 'in'
     WHERE c.client_id = ${clientId} AND c.wa_id = ${o.waId} AND NOT c.opted_out AND c.last_inbound_at > now() - interval '24 hours'
-      AND (SELECT count(*) FROM messages x WHERE x.contact_id = c.id AND x.direction = 'out' AND x.sent_by = 'auto_reply'
-             AND x.body LIKE '✅ %' AND x.created_at > now() - interval '24 hours') < ${MAX_CONFIRMATIONS_PER_DAY}
+      AND (${o.fromChat} OR (SELECT count(*) FROM messages x WHERE x.contact_id = c.id AND x.direction = 'out' AND x.sent_by = 'auto_reply'
+             AND split_part(x.body, E'\\n', 1) IN ${sql(LANGS.map(confirmationTitle))} AND x.created_at > now() - interval '24 hours') < ${MAX_CONFIRMATIONS_PER_DAY})
     ORDER BY m.created_at DESC LIMIT 1`;
   if (!open) return;
   const t = strings[o.language];
   const names = o.machines.map((m) => `• ${machines.find((x) => x.code === m.typeCode)?.name[o.language] ?? t.otherMachine}`);
   const say = (message: Parameters<typeof send>[0]["message"]) => send({ clientId, phoneNumberId: open.phone_number_id, to: o.waId, sentBy: "auto_reply", message });
-  await say({ type: "text", text: `✅ *${t.doneTitle}*\n\n${names.join("\n")}\n\n${t.doneText}` });
+  await say({ type: "text", text: `${confirmationTitle(o.language)}\n\n${names.join("\n")}\n\n${t.doneText}` });
 
   // From here their answers in the chat are an owner's, in the language they chose there (else the form's).
   const [state] = await sql<{ language: string }[]>`
