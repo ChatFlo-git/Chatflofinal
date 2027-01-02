@@ -44,8 +44,9 @@ function load(key: string, lang: Lang) {
     // Google calls this when the key is wrong, not allowed here, or has no billing.
     w.gm_authFailure = () => { refused.forEach((f) => f()); failed(new Error("key refused")); };
     const s = document.createElement("script");
-    s.src = `https://maps.googleapis.com/maps/api/js?${new URLSearchParams({ key, loading: "async", callback: "yanthramMapReady", v: "quarterly", region: "IN", language: lang })}`;
+    s.src = `https://maps.googleapis.com/maps/api/js?${new URLSearchParams({ key, loading: "async", callback: "yanthramMapReady", v: "quarterly", region: "IN", language: lang, auth_referrer_policy: "origin" })}`;
     s.async = true;
+    s.referrerPolicy = "strict-origin"; // the site name for the key check, never the private link in the address
     s.onerror = () => { loading = null; s.remove(); failed(new Error("not loaded")); };
     document.head.append(s);
   });
