@@ -5,24 +5,30 @@ import type { Lang } from "./owner-form";
 
 export type Role = "customer" | "owner";
 
-/** One message for everyone: the language is not known yet. */
+/** One message for everyone: the language is not known yet. Lines and rows are in the same order. */
 export const languageMenu = {
-  header: "Welcome to Yanthram 🚜",
-  body: "Please choose your language\nഭാഷ തിരഞ്ഞെടുക്കുക\nமொழியைத் தேர்ந்தெடுக்கவும்\nभाषा चुनें\nಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ",
-  button: "Language / ഭാഷ",
+  welcome: "Welcome to Yanthram",
+  change: "Change language",
+  about: "Construction equipment rental across Kerala.",
+  body: "തുടരാൻ നിങ്ങളുടെ ഭാഷ തിരഞ്ഞെടുക്കുക.\nPlease select your language to continue.\nதொடர உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்.\nजारी रखने के लिए अपनी भाषा चुनें।\nಮುಂದುವರಿಯಲು ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
+  footer: "To change it later, send: language",
+  button: "Select language",
   rows: [
-    { lang: "ml", title: "മലയാളം (Malayalam)" },
+    { lang: "ml", title: "മലയാളം", description: "Malayalam" },
     { lang: "en", title: "English" },
-    { lang: "ta", title: "தமிழ் (Tamil)" },
-    { lang: "hi", title: "हिन्दी (Hindi)" },
-    { lang: "kn", title: "ಕನ್ನಡ (Kannada)" },
-  ] as { lang: Lang; title: string }[],
+    { lang: "ta", title: "தமிழ்", description: "Tamil" },
+    { lang: "hi", title: "हिन्दी", description: "Hindi" },
+    { lang: "kn", title: "ಕನ್ನಡ", description: "Kannada" },
+  ] as { lang: Lang; title: string; description?: string }[],
 };
 
 interface ChatText {
   roleQuestion: string;
-  needMachine: string;
+  /** The two buttons; the message repeats each one with its hint. */
   ownMachine: string;
+  ownHint: string;
+  needMachine: string;
+  needHint: string;
   /** Only until the booking tables exist in the database; then src/content/yanthram/booking.ts asks step by step. */
   customer: string;
   /** Sent once, for the first message after the booking steps are done. */
@@ -36,9 +42,11 @@ interface ChatText {
 
 export const chat: Record<Lang, ChatText> = {
   en: {
-    roleQuestion: "How can we help you?",
-    needMachine: "🚜 Book a machine",
-    ownMachine: "🔑 I have a machine",
+    roleQuestion: "How can we help you today?",
+    ownMachine: "I have a machine",
+    ownHint: "Register your machine, or update when it is free.",
+    needMachine: "Book a machine",
+    needHint: "Find available machines near your site.",
     customer:
       "Please send us:\n1. Which machine?\n2. What work?\n3. Site location (send a pin or the place name)\n4. Date, time, and for how many hours or days?\n\nWe'll check with machine owners and message you here. You pay the owner directly.",
     customerReceived: "Thank you, we got your message. We'll check with machine owners and reply here. If you have more details, send them here.",
@@ -48,9 +56,11 @@ export const chat: Record<Lang, ChatText> = {
     ownerApproved: "🎉 You're approved!\n\nYour machine registration with Yanthram is complete. We'll message you here when someone needs your machine.\n\nTo add another machine, send: register",
   },
   ml: {
-    roleQuestion: "ഞങ്ങൾ എങ്ങനെ സഹായിക്കണം?",
-    needMachine: "🚜 മെഷീൻ ബുക്ക്",
-    ownMachine: "🔑 മെഷീൻ ഉണ്ട്",
+    roleQuestion: "ഞങ്ങൾ എങ്ങനെയാണ് സഹായിക്കേണ്ടത്?",
+    ownMachine: "മെഷീൻ ഉണ്ട്",
+    ownHint: "നിങ്ങളുടെ മെഷീൻ രജിസ്റ്റർ ചെയ്യാം, ഫ്രീ ആണോ ബിസി ആണോ എന്ന് മാറ്റാം.",
+    needMachine: "മെഷീൻ ബുക്ക് ചെയ്യാം",
+    needHint: "സൈറ്റിന് അടുത്ത് ലഭ്യമായ മെഷീനുകൾ കണ്ടെത്താം.",
     customer:
       "ഈ വിവരങ്ങൾ അയയ്ക്കൂ:\n1. ഏത് മെഷീൻ?\n2. എന്ത് ജോലി?\n3. സൈറ്റ് എവിടെ? (ലൊക്കേഷൻ പിൻ അല്ലെങ്കിൽ സ്ഥലപ്പേര്)\n4. തീയതി, സമയം, എത്ര മണിക്കൂർ അല്ലെങ്കിൽ ദിവസം?\n\nമെഷീൻ ഉടമകളോട് ചോദിച്ച് ഞങ്ങൾ ഇവിടെ അറിയിക്കാം. പണം നേരിട്ട് ഉടമയ്ക്ക് നൽകിയാൽ മതി.",
     customerReceived: "നന്ദി, നിങ്ങളുടെ മെസ്സേജ് കിട്ടി. മെഷീൻ ഉടമകളോട് ചോദിച്ച് ഞങ്ങൾ ഇവിടെ മറുപടി നൽകാം. കൂടുതൽ വിവരങ്ങൾ ഉണ്ടെങ്കിൽ ഇവിടെ അയയ്ക്കൂ.",
@@ -60,9 +70,11 @@ export const chat: Record<Lang, ChatText> = {
     ownerApproved: "🎉 നിങ്ങളുടെ രജിസ്ട്രേഷൻ അംഗീകരിച്ചു!\n\nYanthram-ൽ നിങ്ങളുടെ മെഷീൻ രജിസ്ട്രേഷൻ പൂർത്തിയായി. നിങ്ങളുടെ മെഷീൻ ആർക്കെങ്കിലും വേണ്ടിവരുമ്പോൾ ഞങ്ങൾ ഇവിടെ മെസ്സേജ് അയയ്ക്കാം.\n\nമറ്റൊരു മെഷീൻ ചേർക്കാൻ അയയ്ക്കൂ: register",
   },
   hi: {
-    roleQuestion: "हम आपकी क्या मदद करें?",
-    needMachine: "🚜 मशीन बुक करें",
-    ownMachine: "🔑 मेरी मशीन है",
+    roleQuestion: "हम आपकी क्या सहायता कर सकते हैं?",
+    ownMachine: "मेरे पास मशीन है",
+    ownHint: "अपनी मशीन रजिस्टर करें, या बताएँ कि वह कब फ्री है।",
+    needMachine: "मशीन बुक करें",
+    needHint: "अपनी साइट के पास उपलब्ध मशीनें देखें।",
     customer:
       "कृपया ये जानकारी भेजें:\n1. कौन सी मशीन?\n2. क्या काम है?\n3. साइट कहाँ है? (लोकेशन पिन या जगह का नाम)\n4. तारीख, समय, और कितने घंटे या दिन?\n\nहम मशीन मालिकों से पूछकर आपको यहीं बताएँगे। पैसे सीधे मालिक को देने हैं।",
     customerReceived: "धन्यवाद, आपका मैसेज मिल गया। हम मशीन मालिकों से पूछकर यहीं जवाब देंगे। और जानकारी हो तो यहीं भेजें।",
@@ -72,9 +84,11 @@ export const chat: Record<Lang, ChatText> = {
     ownerApproved: "🎉 आपका रजिस्ट्रेशन मंज़ूर हो गया!\n\nYanthram में आपकी मशीन का रजिस्ट्रेशन पूरा हो गया है। जब किसी को आपकी मशीन चाहिए होगी, हम यहीं मैसेज करेंगे।\n\nएक और मशीन जोड़ने के लिए भेजें: register",
   },
   ta: {
-    roleQuestion: "நாங்கள் எப்படி உதவலாம்?",
-    needMachine: "🚜 மெஷின் புக்",
-    ownMachine: "🔑 மெஷின் உள்ளது",
+    roleQuestion: "நாங்கள் உங்களுக்கு எப்படி உதவலாம்?",
+    ownMachine: "மெஷின் உள்ளது",
+    ownHint: "உங்கள் மெஷினைப் பதிவு செய்யுங்கள், அல்லது அது எப்போது ஃப்ரீ என்று தெரிவியுங்கள்.",
+    needMachine: "மெஷின் புக் செய்ய",
+    needHint: "உங்கள் சைட்டுக்கு அருகில் கிடைக்கும் மெஷின்களைப் பாருங்கள்.",
     customer:
       "இந்த விவரங்களை அனுப்புங்கள்:\n1. எந்த மெஷின்?\n2. என்ன வேலை?\n3. சைட் எங்கே? (லொகேஷன் பின் அல்லது இடத்தின் பெயர்)\n4. தேதி, நேரம், எத்தனை மணி நேரம் அல்லது நாட்கள்?\n\nமெஷின் உரிமையாளர்களிடம் கேட்டு இங்கேயே தெரிவிக்கிறோம். பணத்தை நேரடியாக உரிமையாளரிடம் கொடுக்கலாம்.",
     customerReceived: "நன்றி, உங்கள் மெசேஜ் கிடைத்தது. மெஷின் உரிமையாளர்களிடம் கேட்டு இங்கேயே பதில் தருகிறோம். மேலும் விவரங்கள் இருந்தால் இங்கே அனுப்புங்கள்.",
@@ -84,9 +98,11 @@ export const chat: Record<Lang, ChatText> = {
     ownerApproved: "🎉 உங்கள் பதிவு அங்கீகரிக்கப்பட்டது!\n\nYanthram-இல் உங்கள் மெஷின் பதிவு முடிந்தது. யாருக்காவது உங்கள் மெஷின் தேவைப்படும்போது இங்கேயே மெசேஜ் அனுப்புவோம்.\n\nஇன்னொரு மெஷின் சேர்க்க அனுப்புங்கள்: register",
   },
   kn: {
-    roleQuestion: "ನಾವು ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?",
-    needMachine: "🚜 ಮೆಷಿನ್ ಬುಕ್",
-    ownMachine: "🔑 ಮೆಷಿನ್ ಇದೆ",
+    roleQuestion: "ನಾವು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಬಹುದು?",
+    ownMachine: "ನನ್ನ ಬಳಿ ಮೆಷಿನ್ ಇದೆ",
+    ownHint: "ನಿಮ್ಮ ಮೆಷಿನ್ ನೋಂದಾಯಿಸಿ, ಅಥವಾ ಅದು ಯಾವಾಗ ಫ್ರೀ ಎಂದು ತಿಳಿಸಿ.",
+    needMachine: "ಮೆಷಿನ್ ಬುಕ್ ಮಾಡಿ",
+    needHint: "ನಿಮ್ಮ ಸೈಟ್ ಹತ್ತಿರ ಲಭ್ಯವಿರುವ ಮೆಷಿನ್‌ಗಳನ್ನು ನೋಡಿ.",
     customer:
       "ಈ ವಿವರಗಳನ್ನು ಕಳುಹಿಸಿ:\n1. ಯಾವ ಮೆಷಿನ್?\n2. ಏನು ಕೆಲಸ?\n3. ಸೈಟ್ ಎಲ್ಲಿದೆ? (ಲೊಕೇಶನ್ ಪಿನ್ ಅಥವಾ ಸ್ಥಳದ ಹೆಸರು)\n4. ದಿನಾಂಕ, ಸಮಯ, ಎಷ್ಟು ಗಂಟೆ ಅಥವಾ ದಿನ?\n\nಮೆಷಿನ್ ಮಾಲೀಕರನ್ನು ಕೇಳಿ ಇಲ್ಲಿಯೇ ತಿಳಿಸುತ್ತೇವೆ. ಹಣವನ್ನು ನೇರವಾಗಿ ಮಾಲೀಕರಿಗೆ ಕೊಡಿ.",
     customerReceived: "ಧನ್ಯವಾದ, ನಿಮ್ಮ ಮೆಸೇಜ್ ಸಿಕ್ಕಿದೆ. ಮೆಷಿನ್ ಮಾಲೀಕರನ್ನು ಕೇಳಿ ಇಲ್ಲಿಯೇ ಉತ್ತರಿಸುತ್ತೇವೆ. ಹೆಚ್ಚಿನ ವಿವರಗಳಿದ್ದರೆ ಇಲ್ಲಿಯೇ ಕಳುಹಿಸಿ.",
