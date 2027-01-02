@@ -6,7 +6,7 @@ import { answerJob, openJobQuestion, pickMachine } from "./jobs";
 import { busyUntilQuestion, myMachines, nextOwnerQuestion, ownerPlace, setBusy } from "./owner-setup";
 import { isMissingTable } from "./owners";
 import { isLang, ownerForms, type Lang } from "@/content/yanthram/owner-form";
-import { asksForDeletion, asksForLanguage, chat, intendedRole, isGreeting, languageMenu, namedLanguage, switchesRole, type Role } from "@/content/yanthram/chat";
+import { asksForDeletion, asksForLanguage, chat, intendedRole, isGreeting, languageMenu, namedLanguage, numberedLanguage, switchesRole, type Role } from "@/content/yanthram/chat";
 import { machinesAskedFor } from "@/content/yanthram/booking";
 import { site } from "@/content/site";
 
@@ -85,7 +85,13 @@ async function step(m: Incoming, slug: string): Promise<boolean> {
     return true;
   }
 
-  const language = tap === "lang" && isLang(value) ? value : namedLanguage(text);
+  if (tap === "lang" && value === "more") {
+    await say(moreLanguagesMessage());
+    return true;
+  }
+
+  const numbered = m.replyId ? null : numberedLanguage(text);
+  const language = tap === "lang" && isLang(value) ? value : namedLanguage(text) ?? (numbered && (await languageWasAsked(m.contactId)) ? numbered : null);
   const tappedRole: Role | null = tap === "role" && (value === "customer" || value === "owner") ? value : null;
   const askedFor = m.replyId ? [] : machinesAskedFor(text); // the website's "I need a JCB"
   const typedRole = askedFor.length ? "customer" : before.role ? switchesRole(text) : intendedRole(text);
@@ -195,22 +201,41 @@ async function mayAsk(contactId: number, startOver: boolean) {
   return rows.length > 0;
 }
 
-/** `welcome` for someone new; otherwise they asked to change the language. */
+/** A number means a language only when the language menu was the last thing we sent. */
+async function languageWasAsked(contactId: number) {
+  const [last] = await sql<{ body: string | null }[]>`
+    SELECT body FROM messages WHERE contact_id = ${contactId} AND direction = 'out' AND status <> 'failed' ORDER BY created_at DESC, id DESC LIMIT 1`;
+  return !!last?.body && (last.body.includes(languageMenu.body) || last.body.includes(languageMenu.moreBody));
+}
+
+/** `welcome` for someone new, with the picture; otherwise they asked to change the language. */
 function languageMessage(welcome: boolean): OutgoingMessage {
-  const header = welcome ? languageMenu.welcome : languageMenu.change;
-  const body = welcome ? `${languageMenu.about}\n\n${languageMenu.body}` : languageMenu.body;
+  const list = languageMenu.rows.map((r, n) => `${n + 1}️⃣ ${r.title}${r.english ? ` (${r.english})` : ""}`).join("\n");
+  const body = [welcome ? languageMenu.welcome : languageMenu.change, languageMenu.body, list, languageMenu.tap].join("\n\n");
+  const button = (id: string, title: string) => ({ type: "reply", reply: { id: `lang:${id}`, title } });
   return {
     type: "interactive",
-    summary: `${header}\n${body}`,
+    summary: body,
+    interactive: {
+      type: "button",
+      ...(welcome ? { header: { type: "image", image: { link: `${site.url}${languageMenu.image}` } } } : {}),
+      body: { text: body },
+      footer: { text: languageMenu.later },
+      action: { buttons: [...languageMenu.rows.slice(0, 2).map((r) => button(r.lang, r.title)), button("more", languageMenu.more)] },
+    },
+  };
+}
+
+/** The languages without a button of their own. */
+function moreLanguagesMessage(): OutgoingMessage {
+  const rows = languageMenu.rows.slice(2);
+  return {
+    type: "interactive",
+    summary: `${languageMenu.moreBody}\n${rows.map((r) => r.title).join(" · ")}`,
     interactive: {
       type: "list",
-      header: { type: "text", text: header },
-      body: { text: body },
-      footer: { text: languageMenu.footer },
-      action: {
-        button: languageMenu.button,
-        sections: [{ title: languageMenu.button, rows: languageMenu.rows.map((r) => ({ id: `lang:${r.lang}`, title: r.title, ...(r.description ? { description: r.description } : {}) })) }],
-      },
+      body: { text: `${languageMenu.moreBody}\n\n${rows.map((r) => `${languageMenu.rows.indexOf(r) + 1}️⃣ ${r.title} (${r.english})`).join("\n")}` },
+      action: { button: languageMenu.more, sections: [{ title: languageMenu.more, rows: rows.map((r) => ({ id: `lang:${r.lang}`, title: r.title, description: r.english })) }] },
     },
   };
 }
