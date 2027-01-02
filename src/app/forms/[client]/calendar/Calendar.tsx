@@ -48,7 +48,7 @@ export function Calendar({ slug, brand, whatsapp, sealed, machines, today, initi
       });
       if (!res.ok) throw new Error(String(res.status));
       setChanged([]);
-      setReturning(backToChat(whatsapp));
+      setReturning(backToChat(whatsapp, () => setReturning(false)));
       setStatus("saved");
     } catch {
       setStatus("failed");

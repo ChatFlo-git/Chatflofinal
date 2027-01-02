@@ -4,6 +4,13 @@ import { confirmRegistration, FormError, formClient, isMissingTable, parseOwnerF
 
 export const runtime = "nodejs";
 
+/** Wakes the function and the database just before the form is sent. Says nothing about the client. */
+export async function GET(_: Request, ctx: { params: Promise<{ client: string }> }) {
+  const { client } = await ctx.params;
+  if (Object.hasOwn(ownerForms, client)) await formClient(ownerForms[client].wabaId).catch(() => null);
+  return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+}
+
 /** Public: a machine owner sends the registration form. */
 export async function POST(request: Request, ctx: { params: Promise<{ client: string }> }) {
   const { client } = await ctx.params;
