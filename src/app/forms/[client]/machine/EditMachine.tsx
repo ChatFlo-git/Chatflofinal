@@ -42,7 +42,7 @@ export function EditMachine({ slug, brand, whatsapp, sealed, mapsKey, machine, i
       if (!res.ok) throw new Error(String(res.status));
       setStatus("done");
       window.scrollTo(0, 0);
-      setReturning(backToChat(whatsapp));
+      setReturning(backToChat(whatsapp, () => setReturning(false)));
     } catch {
       setStatus("failed");
     }

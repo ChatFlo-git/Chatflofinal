@@ -232,12 +232,30 @@ export function showFirstError(form: HTMLFormElement | null, e: Record<string, u
   (first?.closest("fieldset") ?? first)?.scrollIntoView({ block: "center" });
 }
 
-/** Opens the chat by itself; true when it will try. Phones only. Must follow a tap within a few seconds or the browser blocks it; whatsapp:// (not wa.me)
- *  so that a blocked attempt leaves the page and its button in place. */
-export function backToChat(whatsapp: string) {
-  const phone = /Android|iPhone|iPad/i.test(navigator.userAgent);
-  if (phone) setTimeout(() => { window.location.href = `whatsapp://send?phone=${whatsapp}`; }, 1500);
-  return phone;
+/** Opens the chat by itself; true when it will try. Phones only. whatsapp:// (not wa.me) so that a blocked attempt leaves the page and its button in place.
+ *  Browsers allow this only for about 5 seconds after a tap, and a slow save can use those up. So it goes at once, and if the page
+ *  is still here, the next tap on an empty part of it opens the chat too. `stayed` is called when WhatsApp did not open. */
+export function backToChat(whatsapp: string, stayed: () => void) {
+  if (!/Android|iPhone|iPad/i.test(navigator.userAgent)) return false;
+  const open = () => { window.location.href = `whatsapp://send?phone=${whatsapp}`; };
+  const onTap = (e: PointerEvent) => {
+    if (e.target instanceof Element && e.target.closest("a, button, input, select, label")) return;
+    stop();
+    open();
+  };
+  const onLeave = () => { if (document.hidden) stop(); };
+  const timers = [
+    setTimeout(open, 100), // after "saved" is on the screen
+    setTimeout(() => { stayed(); document.addEventListener("pointerup", onTap); }, 2000),
+    setTimeout(() => stop(), 60_000),
+  ];
+  const stop = () => {
+    timers.forEach(clearTimeout);
+    document.removeEventListener("pointerup", onTap);
+    document.removeEventListener("visibilitychange", onLeave);
+  };
+  document.addEventListener("visibilitychange", onLeave);
+  return true;
 }
 
 /** The dark top with the brand and the language buttons. */
@@ -330,7 +348,7 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, mapsKey, chatNumb
       if (!res.ok) throw new Error(String(res.status));
       setStatus("done");
       window.scrollTo(0, 0);
-      setReturning(backToChat(whatsapp));
+      setReturning(backToChat(whatsapp, () => setReturning(false)));
     } catch {
       setStatus("failed");
     }
@@ -402,7 +420,7 @@ export function OwnerForm({ slug, brand, whatsapp, privacyUrl, mapsKey, chatNumb
 
           <div>
             <label className="flex items-start gap-3 text-base">
-              <input type="checkbox" data-field="consent" className="mt-1 size-6 shrink-0 accent-[#161616]" checked={consent} onChange={(e) => { setConsent(e.target.checked); clear(["consent"]); }} aria-invalid={Boolean(shown.consent)} aria-describedby={shown.consent ? "consent-e" : undefined} />
+              <input type="checkbox" data-field="consent" className="mt-1 size-6 shrink-0 accent-[#161616]" checked={consent} onChange={(e) => { setConsent(e.target.checked); clear(["consent"]); if (e.target.checked) void fetch(`/api/forms/${slug}/owner`).catch(() => {}); /* wakes the server, so that sending is quick */ }} aria-invalid={Boolean(shown.consent)} aria-describedby={shown.consent ? "consent-e" : undefined} />
               <span>{t.consent}</span>
             </label>
             <a href={privacyUrl} target="_blank" rel="noopener" className="ml-9 inline-block py-1 text-sm font-semibold underline">{t.privacy}</a>
